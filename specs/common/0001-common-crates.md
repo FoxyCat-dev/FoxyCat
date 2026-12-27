@@ -48,7 +48,7 @@ This specification defines the `foxycat-common` repository: the shared Rust work
 - **FR-COMMON-002 (MUST)** — `foxycat-config`, `foxycat-theme`, and `foxycat-ipc` MUST be usable without iced, Wayland client libraries, a running compositor, or GPU acceleration; they MUST build and pass tests in headless CI environments.
 - **FR-COMMON-003 (MUST)** — `foxycat-config` MUST implement `SPEC-CFG-001` and be the configuration mechanism used by every FoxyCat component.
 - **FR-COMMON-004 (MUST)** — `foxycat-theme` MUST define typed semantic theme tokens covering at least:
-  - colors as sRGB 8-bit-per-channel RGBA values (`background`, `surface`, `primary`, `on_primary`, `text`, `text_muted`, `border`, `focus_ring`, `error`, `warning`, `success`, `scrim`);
+  - colors as sRGB 8-bit-per-channel RGBA values (`background`, `surface`, `primary`, `on_primary`, `secondary`, `on_secondary`, `text`, `text_muted`, `border`, `focus_ring`, `error`, `warning`, `success`, `scrim`);
   - corner radii (`radius_small`, `radius_medium`, `radius_large`, `radius_pill`);
   - spacing scale (`space_xs`, `space_small`, `space_medium`, `space_large`, `space_xl`);
   - typography (UI and monospace font families, font size scale, font weight scale/line height);
@@ -71,6 +71,7 @@ This specification defines the `foxycat-common` repository: the shared Rust work
 - **FR-COMMON-019 (MUST)** — `foxycat-ui` MUST provide theme-aware iced styling helpers/primitives for at least text, surfaces/containers, buttons, and text inputs, deriving colors, radii, spacing, and text styles from the `Theme` token values.
 - **FR-COMMON-020 (SHOULD)** — The iced renderer path MUST be selectable via Cargo features so builds can include GPU rendering (wgpu) and/or CPU software rendering (tiny-skia) independently; the tiny-skia-only build MUST render FoxyCat UI in a GPU-less environment.
 - **FR-COMMON-021 (MUST)** — Before `foxycat-dm` or `foxycat-shell` relies on `foxycat-ui`'s layer-shell/session-lock integration for implementation, a spike MUST validate the chosen approach against the capability list in FR-COMMON-015/016/017, multiple surfaces/outputs, popups/menus where required, and both renderer paths. The outcome MUST be recorded in an ADR (accepting the integration crate or recording a replacement approach).
+- **FR-COMMON-022 (MUST)** — `foxycat-common` MUST bundle a minimal FoxyCat-owned symbolic icon set (MIT-licensed, shipped in the workspace) covering every FoxyCat UI icon token, and `foxycat-ui` MUST render icon tokens from this bundled set by default so FoxyCat UI does not depend on an installed Freedesktop icon theme. Application icons and system tray icons are outside this set and come from the system icon theme or the application.
 
 ### Non-functional requirements
 
@@ -96,13 +97,14 @@ Underlying integration crates (for example `iced_exwlshell`) are dependencies of
 
 | Category | Tokens | Notes |
 | --- | --- | --- |
-| Colors | `background`, `surface`, `primary`, `on_primary`, `text`, `text_muted`, `border`, `focus_ring`, `error`, `warning`, `success`, `scrim` | sRGB 8-bit RGBA |
+| Colors | `background`, `surface`, `primary`, `on_primary`, `secondary`, `on_secondary`, `text`, `text_muted`, `border`, `focus_ring`, `error`, `warning`, `success`, `scrim` | sRGB 8-bit RGBA |
 | Radii | `radius_small`, `radius_medium`, `radius_large`, `radius_pill` | logical px |
 | Spacing | `space_xs`, `space_small`, `space_medium`, `space_large`, `space_xl` | logical px scale |
 | Typography | UI/mono font families, size scale (caption/body/label/title), weight scale, line height | logical px sizes |
-| Icons | semantic icon tokens listed in FR-COMMON-004 | values are icon identifiers until icon resolution is specified |
+| Icons | semantic icon tokens listed in FR-COMMON-004 | resolved to the bundled FoxyCat symbolic icon set (FR-COMMON-022) |
 
-- The default theme's exact palette values are implementation data, not normative here; they must satisfy FR-COMMON-007.
+- The built-in default theme uses a dark base with **fluorescent orange** as `primary` and **fluorescent blue** as `secondary`. `on_primary`, `on_secondary`, surface, and text colors are chosen so the default theme satisfies FR-COMMON-007 (for example dark foreground on bright accents where needed). Exact palette values are implementation data, not normative here.
+- FoxyCat UI icons come from the bundled MIT-licensed symbolic icon set (FR-COMMON-022); app/tray icons use the system icon theme or the application's own icon.
 - Token names are the semantic contract; Rust struct/field naming may follow `snake_case` equivalents and iced style adapters.
 
 ### IPC protocol v1
@@ -176,14 +178,15 @@ All workspace crates share a version and are consumed by the other FoxyCat repos
 | FR-COMMON-019 | UI tests/style checks confirming text, surface, button, and input styling derives from `Theme` |
 | FR-COMMON-020 | CI matrix builds with wgpu-only, tiny-skia-only, and default features; software-rendering smoke test in a GPU-less environment |
 | FR-COMMON-021 | Spike report and merged ADR recording the chosen integration approach before dependent component implementation |
+| FR-COMMON-022 | Asset check: every FoxyCat UI icon token resolves to a bundled MIT-licensed icon asset; UI test renders all icon tokens with no system icon theme installed |
 | NFR-COMMON-001 | License/dependency audit in CI; review of dependency footprint |
 | NFR-COMMON-002 | Benchmark on Reference Hardware B: snapshot size for the typical state and local request/response latency distribution |
 
 ## Open questions
 
-- [ ] **Default theme direction:** Should the built-in default theme be dark-based, light-based, or follow a system setting? Proposed default: a dark base with a warm fox-orange accent, values refinable later without changing token names. (The theme *system* stays deferred.)
-- [ ] **Icon source:** Should FoxyCat bundle a small symbolic icon set for its own UI icons (consistent look, independent of installed icon themes), rely on the system's Freedesktop icon theme, or bundle icons with system fallback? Proposed default: bundle minimal symbolic icons for FoxyCat UI tokens, while app/tray icons come from the system icon theme.
-- [ ] **Common crate distribution:** During early development, should other repositories depend on `foxycat-common` via pinned git revisions/tags, or should crates be published to crates.io from the start? Proposed default: git revision/tag pinning while APIs are unstable; publish to crates.io once APIs stabilize.
+- [ ] **Common crate distribution:** Should other repositories depend on `foxycat-common` via pinned git revisions/tags during early development (proposed; publish to crates.io once APIs stabilize), or should the crates be published to crates.io from the start?
+
+Default theme direction (dark base + fluorescent orange primary + fluorescent blue secondary) and icon source (bundled minimal symbolic icon set; app/tray icons from the system) are resolved.
 
 ## References
 
