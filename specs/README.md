@@ -48,3 +48,4 @@ Front matter `status` is one of `draft`, `accepted`, `implemented`, `superseded`
 | [SPEC-SHELL-001](shell/0001-desktop-shell.md) | Desktop Shell | accepted |
 | [SPEC-TERM-001](terminal/0001-terminal.md) | Terminal Emulator | accepted |
 | [SPEC-FILES-001](files/0001-file-manager.md) | File Manager | accepted |
+| [SPEC-PORTAL-001](portal/0001-portal-backend.md) | Desktop Portals Backend | accepted |
