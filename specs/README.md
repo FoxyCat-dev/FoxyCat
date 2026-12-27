@@ -44,3 +44,4 @@ Front matter `status` is one of `draft`, `accepted`, `implemented`, `superseded`
 | [SPEC-DM-001](dm/0001-display-manager-greeter.md) | Display Manager Greeter | accepted |
 | [SPEC-CFG-001](config/0001-configuration.md) | Configuration Loading and Validation | accepted |
 | [SPEC-COMMON-001](common/0001-common-crates.md) | Shared Common Crates | accepted |
+| [SPEC-WM-001](wm/0001-compositor-window-manager.md) | Wayland Compositor and Window Manager | accepted |
