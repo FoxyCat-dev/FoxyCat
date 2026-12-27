@@ -46,3 +46,4 @@ Front matter `status` is one of `draft`, `accepted`, `implemented`, `superseded`
 | [SPEC-COMMON-001](common/0001-common-crates.md) | Shared Common Crates | accepted |
 | [SPEC-WM-001](wm/0001-compositor-window-manager.md) | Wayland Compositor and Window Manager | accepted |
 | [SPEC-SHELL-001](shell/0001-desktop-shell.md) | Desktop Shell | accepted |
+| [SPEC-TERM-001](terminal/0001-terminal.md) | Terminal Emulator | accepted |
