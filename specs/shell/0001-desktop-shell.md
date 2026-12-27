@@ -1,7 +1,7 @@
 ---
 spec: SPEC-SHELL-001
 title: Desktop Shell
-status: draft
+status: accepted
 area: SHELL
 adrs: [ADR-0004, ADR-0005, ADR-0007]
 supersedes: []
@@ -24,11 +24,11 @@ This specification defines `foxycat-shell`, the iced-based desktop shell for a n
 
 ## Non-goals
 
-- A full settings application (settings UI scope pending Open questions; configuration is TOML-driven via `foxycat-config`).
+- A full settings application beyond the simple v1 settings editor (FR-SHELL-018–FR-SHELL-020). Advanced settings (output/display configuration, renderer choice, theme switching, portal/notification options) remain TOML-edited; a fuller settings app is deferred.
 - The final theme system and theme switching.
 - Notification history/notification center, notification action buttons, and Do Not Disturb mode in v1 (basic transient `org.freedesktop.Notifications` popups only).
 - Idle/auto-lock timers, screen dimming, DPMS, and idle inhibition UI in v1. Locking is manual (panel/session menu or `--lock`); idle detection requires compositor support and is deferred.
-- Volume/network/battery status widgets and system tray host unless selected in Open questions.
+- Volume/network/battery status widgets and system tray host in v1 (core panel only; these may be added by later specs).
 - Hardware media-key handling and brightness OSD in v1.
 - Wallpaper slideshow or online wallpaper services.
 - Implementing lock/auth in the compositor: the compositor enforces `ext-session-lock-v1` (`SPEC-WM-001`); the shell provides the lock UI and PAM authentication.
@@ -51,8 +51,8 @@ This specification defines `foxycat-shell`, the iced-based desktop shell for a n
 - **FR-SHELL-001 (MUST)** — `foxycat-shell` MUST be an iced-based desktop shell consuming `foxycat-common` (`foxycat-config`, `foxycat-theme`, `foxycat-ipc`, `foxycat-ui`) and integrating the components in this specification: background, panel, launcher, notifications, lock screen UI, and session/power menu. It runs in normal session mode (not greeter mode).
 - **FR-SHELL-002 (MUST)** — The shell MUST connect to the WM IPC socket as client `foxycat-shell`, complete the handshake, load the initial snapshot, and keep its UI state in sync with workspace/output/toplevel/focus events. On connection loss or failure it MUST log a diagnostic, keep the UI responsive, and retry the connection with backoff; it MUST NOT crash. Workspaces are ordered by their decimal `name`; clicking a workspace indicator sends `activate_workspace { workspace_id }`.
 - **FR-SHELL-003 (MUST)** — The shell MUST create a layer-shell background surface on every connected output (background layer, anchored to all edges, no exclusive zone, keyboard interactivity none), rendering the configured wallpaper image scaled to cover the output (center-cropped, aspect preserved). Missing or invalid wallpaper files MUST fall back to the default FoxyCat background with a diagnostic; the surface layout MUST follow output hotplug.
-- **FR-SHELL-004 (MUST; panel placement pending confirmation)** — The shell MUST create a panel layer-shell surface (top layer, anchored to the top, left, and right edges, exclusive zone equal to the panel height, keyboard interactivity none) on each connected output. The panel MUST show: a launcher button, workspace indicators (numeric, active highlighted, clickable), the focused toplevel title (truncated when too wide, empty when none), a locale-formatted clock/date, and a session/power menu button. Visuals (colors, typography, spacing, radii, icons) MUST come from `foxycat-theme` tokens and the bundled icon set.
-- **FR-SHELL-005 (MUST; panel placement pending confirmation)** — Every connected output displays a panel; panels reflect the global workspace list and focused toplevel consistently and update on output hotplug. Panels MUST NOT steal keyboard focus.
+- **FR-SHELL-004 (MUST)** — The shell MUST create a panel layer-shell surface (top layer, anchored to the left, right, and configured vertical edge — top by default or bottom when `[panel] position = "bottom"` — with exclusive zone equal to the panel height and keyboard interactivity none) on each connected output. The panel MUST show: a launcher button, workspace indicators (numeric, active highlighted, clickable), the focused toplevel title (truncated when too wide, empty when none), a locale-formatted clock/date, and a session/power menu button. Visuals (colors, typography, spacing, radii, icons) MUST come from `foxycat-theme` tokens and the bundled icon set.
+- **FR-SHELL-005 (MUST)** — Every connected output displays a panel; panels reflect the global workspace list and focused toplevel consistently and update on output hotplug. Panels MUST NOT steal keyboard focus.
 - **FR-SHELL-006 (MUST)** — The launcher MUST toggle from the panel launcher button and from `foxycat-shell --toggle-launcher` (invoked by the WM keybinding `Super+Space`, to be added to the WM spec). While open it MUST use a layer-shell overlay surface on the primary output (overlay layer, keyboard interactivity exclusive) showing a centered search UI with a dimmed scrim; Escape, clicking the scrim, or launching an application closes it, and only one launcher instance may exist per shell. Launcher strings and input MUST use the shell's localizable text catalog.
 - **FR-SHELL-007 (MUST)** — The launcher MUST discover applications from `applications/*.desktop` files in `$XDG_DATA_HOME` (default `~/.local/share`) then `$XDG_DATA_DIRS` (default `/usr/local/share:/usr/share`), in that order, deduplicated by desktop file ID (earlier directory wins; desktop file IDs follow the Desktop Entry specification for subdirectories). Only `Type=Application` entries with a usable `Exec` and `Name`, not `Hidden=true`/`NoDisplay=true`, with an existing `TryExec` (resolved in `PATH` if relative), and not excluded by `OnlyShowIn`/`NotShowIn` for `XDG_CURRENT_DESKTOP=FoxyCat` are included. Entries are shown with localized `Name[locale]` (falling back to `Name`), `Comment[locale]`/`Comment`, and `Icon`.
 - **FR-SHELL-008 (MUST)** — Launcher search: with an empty query all applications are listed; typing filters case-insensitively against localized `Name` and `Keywords` entries. Ranking MUST be deterministic (prefix matches before substring matches, then alphabetical by display name, then desktop file ID). Up/Down move selection, Enter launches, Escape closes; clicking an item launches it. Application icons MUST be resolved following the Freedesktop icon theme lookup (with a bundled generic fallback icon in the FoxyCat style) and failures MUST not crash the launcher.
@@ -62,9 +62,12 @@ This specification defines `foxycat-shell`, the iced-based desktop shell for a n
 - **FR-SHELL-012 (MUST)** — Unlock authentication MUST verify the currently logged-in user through PAM using a dedicated FoxyCat lock PAM service (packaging supplies the PAM service configuration) with a conversation supporting secret (no-echo) and visible (echo) prompts as well as info/error messages; password input is masked. On authentication success the shell MUST release the lock. On failure it MUST show a clear error, clear the secret field, remain locked, and apply an exponential backoff delay before accepting the next attempt (1s doubling up to a 5s cap, reset on success). PAM/service errors MUST be shown and keep the session locked. Auth responses and passwords MUST NOT be logged or persisted.
 - **FR-SHELL-013 (MUST)** — The session/power menu MUST offer Lock, Log Out…, Restart…, Shut Down…, and Suspend…. Log Out, Restart, and Shut Down MUST require a confirmation dialog naming the action; Suspend and Lock act immediately. Log Out MUST terminate the current session via logind (`org.freedesktop.login1.Manager.TerminateSession`, resolving the session from `XDG_SESSION_ID` or logind's `GetSessionByPID`), and Restart/Shut Down/Suspend MUST call logind's `Reboot`, `PowerOff`, and `Suspend`; failures/denials MUST show a clear error and keep the shell usable.
 - **FR-SHELL-014 (MUST)** — The running shell MUST be a single primary instance per user session and expose a session-bus D-Bus control interface `org.foxycat.Shell1` (object `/org/foxycat/Shell1`) with methods `ToggleLauncher()` and `Lock()`. `foxycat-shell --toggle-launcher` and `foxycat-shell --lock` MUST invoke the corresponding method on the running instance and exit 0 on delivery, or exit non-zero with a diagnostic when no instance is reachable or the call fails. The primary instance MUST own the service name exclusively (launching a second shell without control flags fails with a diagnostic rather than duplicating panels).
-- **FR-SHELL-015 (MUST)** — Shell configuration MUST load as TOML (`shell.toml`) via `foxycat-config` per `SPEC-CFG-001`. Initial keys include `[background] image` (optional absolute path; default background when omitted) and `[panel] position` (`"top"` or `"bottom"`, default `"top"`; see Open questions on output coverage). Missing keys use defaults; unknown keys are warnings; invalid values follow `SPEC-CFG-001` fallback and diagnostics.
+- **FR-SHELL-015 (MUST)** — Shell configuration MUST load as TOML (`shell.toml`) via `foxycat-config` per `SPEC-CFG-001`. Initial keys include `[background] image` (optional absolute path; default background when omitted) and `[panel] position` (`"top"` or `"bottom"`, default `"top"`). Missing keys use defaults; unknown keys are warnings; invalid values follow `SPEC-CFG-001` fallback and diagnostics.
 - **FR-SHELL-016 (MUST)** — All shell user-facing strings MUST come from localizable catalogs, with English (`en`) and Japanese (`ja`) catalogs provided initially; locale resolution and fallback (English) follow `SPEC-DM-001` FR-DM-018 (`LC_ALL` > `LC_MESSAGES` > `LANG`, `C`/`POSIX`/unsupported → English). Clock/date text and application `Name[locale]`/`Comment[locale]`/`Keywords[locale]` follow the effective locale. Messages supplied by D-Bus clients/notifications and PAM are displayed as sent.
-- **FR-SHELL-017 (SHOULD)** — Interactive shell UI (launcher, menus, dialogs, lock prompt) SHOULD be fully keyboard-operable with visible focus: Tab/Shift+Tab move focus, Enter activates, Escape closes/cancels, and arrow keys navigate lists/menus.
+- **FR-SHELL-017 (SHOULD)** — Interactive shell UI (launcher, menus, dialogs, lock prompt, settings window) SHOULD be fully keyboard-operable with visible focus: Tab/Shift+Tab move focus, Enter activates, Escape closes/cancels, and arrow keys navigate lists/menus.
+- **FR-SHELL-018 (MUST)** — The session/power menu MUST include a "Settings…" entry that opens a single simple settings window (at most one per shell instance; choosing Settings while open does not create a duplicate). The settings window is a normal xdg-shell toplevel with `app_id = "foxycat-settings"` managed by the WM, built with iced/`foxycat-ui` and theme tokens, with sections: **Shell** (background image path, panel position top/bottom), **Input & Keybindings** (WM keyboard `layout`/`variant`/`options` and every FR-WM-020 keybinding action), and **About** (FoxyCat version). Labels use the en/ja catalogs.
+- **FR-SHELL-019 (MUST)** — Editing and validation: the settings window shows current effective values and edits only the user config layer (`$XDG_CONFIG_HOME/foxycat/shell.toml` and `$XDG_CONFIG_HOME/foxycat/wm.toml`, default `~/.config/foxycat/...`), never `/etc/foxycat/`. On Save it MUST validate inputs before writing (panel position enum, non-empty background path absolute and readable/existing, keybinding chord syntax per FR-WM-020, no duplicate chords); invalid fields show inline errors and MUST block saving. Saving MUST be atomic and MUST preserve unrelated keys/tables in existing user files (formatting/comment preservation SHOULD be preserved, e.g., via a format-preserving TOML editor). Cancel and Escape close without writing; save/write failures show an error and leave existing files unchanged.
+- **FR-SHELL-020 (MUST)** — Apply on save: after a successful write, the shell MUST apply its own `shell.toml` keys immediately (re-render background, move/resize panel) and MUST signal the WM to reload `wm.toml` via `SIGHUP` (WM reload semantics are added by the WM spec amendment: keybindings and keyboard layout apply live). On success the settings window closes with a localized confirmation; if signaling or WM reload fails, the shell shows a clear diagnostic and remains usable. Shell reload/apply follows `SPEC-CFG-001` diagnostics (invalid keys fall back with diagnostics).
 
 ### Non-functional requirements
 
@@ -87,6 +90,7 @@ foxycat-shell (single primary instance, iced via foxycat-ui)
   ├── Notification toasts (primary output, overlay layer)
   ├── Lock surfaces (all outputs, ext-session-lock-v1; PAM auth)
   ├── Session/power menu + dialogs (logind D-Bus)
+  ├── Simple settings window (normal toplevel, app_id "foxycat-settings")
   ├── org.freedesktop.Notifications D-Bus service
   └── org.foxycat.Shell1 D-Bus control service (for CLI/WM shortcuts)
 ```
@@ -95,11 +99,19 @@ foxycat-shell (single primary instance, iced via foxycat-ui)
 - D-Bus access (notifications service, logind calls, control interface) uses a permissively licensed Rust D-Bus crate (for example zbus).
 - WM shortcuts that trigger the shell (`Super+Space` → `foxycat-shell --toggle-launcher`, `Super+L` → `foxycat-shell --lock`) require adding two actions to `SPEC-WM-001`'s default keybindings; that additive WM spec update is prepared alongside this spec before acceptance.
 
-### Panel layout (proposed, pending Open questions)
+### Panel layout
 
-- Top edge, full width of each output, height derived from theme spacing/typography tokens; left→right: launcher button, workspace indicators (e.g., compact numeric chips with active accent using `primary`/`secondary`), focused window title, flexible spacer, clock/date, session/power button.
+- Top edge by default (bottom when configured via `[panel] position = "bottom"`), full width of each output, height derived from theme spacing/typography tokens; left→right: launcher button, workspace indicators (e.g., compact numeric chips with active accent using `primary`/`secondary`), focused window title, flexible spacer, clock/date, session/power button. Every connected output has its own panel.
 - Workspace indicators are derived from IPC `workspace_updated`/`workspace_removed` (upsert by `id`), sorted numerically by `name`; the active one carries `active=true`.
-- The session button opens a menu; power items use bundled icons (`power`, `reboot`, `suspend`, lock, logout) and theme tokens.
+- The session button opens a menu; items use bundled icons (`power`, `reboot`, `suspend`, lock, logout, settings) and theme tokens.
+
+### Settings window (simple editor)
+
+- Opened from the session/power menu "Settings…"; regular xdg-shell toplevel with `app_id = "foxycat-settings"`, single instance per shell; theme tokens and bundled icons; en/ja strings.
+- **Shell section:** background image path (empty = default background) and panel position (top/bottom). **Input & Keybindings section:** `[input.keyboard]` layout/variant/options and all FR-WM-020 actions with their current chords. **About section:** FoxyCat version.
+- Effective current values are shown (user layer over system layer over defaults); edits are written only to the user layer. Unrelated keys/tables in the existing user files are preserved; format-preserving editing (e.g., `toml_edit`) is preferred so comments/formatting survive.
+- Save flow: validate all fields → serialize user config files atomically (temp file + rename) → apply shell keys in-process (rebuild/re-layout background and panel surfaces) → send `SIGHUP` to the WM (shell's parent process from the session launch) → close window with localized confirmation. Validation or write failure keeps the window open with inline errors; WM-reload failure shows a diagnostic but keeps the saved config and running shell.
+- Out of scope: display/output configuration, renderer selection, theme switching, notification/portal options (TOML editing or future specs).
 
 ### Launcher details
 
@@ -172,17 +184,14 @@ position = "top"      # "top" | "bottom" (default "top")
 | FR-SHELL-014 | D-Bus control tests: single primary instance, second launch fails with diagnostic, CLI calls deliver methods and exit codes, no-instance/failure exit non-zero |
 | FR-SHELL-015 | Config fixture tests: defaults, top/bottom position, background path, unknown/invalid keys fallback with diagnostics |
 | FR-SHELL-016 | Locale tests (`en`, `ja`, `ja_JP.UTF-8`, `C`, partial catalogs), localized clock and desktop names, PAM/notification text verbatim |
+| FR-SHELL-018, FR-SHELL-019, FR-SHELL-020 | Settings UI tests: open from session menu, single-instance behavior, sections and effective values, validation errors blocking save, atomic user-layer writes preserving unrelated keys, live shell apply (background/panel), SIGHUP delivery and WM-reload failure handling, Cancel/disk-error paths, no writes to `/etc` |
 | NFR-SHELL-001 | Dependency/license audit; git pin check for `foxycat-common` dependencies |
 | NFR-SHELL-002 | Builds with wgpu-only, tiny-skia-only, and default features; GPU-less smoke test of desktop, launcher, lock, notifications |
 | NFR-SHELL-003 | PSS measurement of `foxycat-shell` at idle on Reference Hardware B |
 
 ## Open questions
 
-- [ ] **Panel placement/coverage (FR-SHELL-004/005):** Proposed default (what this draft assumes): top-edge panel on every connected output (position configurable top/bottom). Alternatives: panel only on the primary output; bottom-edge default.
-- [ ] **Panel features beyond the core set:** Proposed core = launcher button, workspace indicators, focused title, clock/date, session/power menu. Should v1 also include battery indicator (UPower/sysfs), volume control (PipeWire/WirePlumber), network status/control (NetworkManager D-Bus), or a system tray host (StatusNotifierItem)? Each adds dependencies/scope; pick which to include or keep core-only.
-- [ ] **Launcher style:** Proposed default: centered Spotlight-like search overlay on the primary output with dimmed scrim. Alternatives: fullscreen application grid/overview; dropdown menu anchored to the panel.
-- [ ] **Settings UI scope:** Proposed default: no separate settings app in v1; users edit TOML directly, and the settings app gets its own spec later (updating `SPEC-SYS-001`'s shell responsibilities). Alternatives: minimal About/version window in `foxycat-shell`, or a basic settings editor in v1.
-- [ ] **Auto-lock / idle:** Proposed default: manual lock only in v1 (`Super+L`, menu, `--lock`); idle auto-lock deferred until the compositor provides idle-notify support. Confirm.
+None. Resolved by maintainer: top-edge panel on every output (position configurable top/bottom); core panel feature set only (launcher, workspaces, focused title, clock/date, session menu; no battery/volume/network/tray in v1); Spotlight-like centered launcher overlay; simple settings editor in v1 (FR-SHELL-018–FR-SHELL-020); manual lock only in v1 with auto-lock/idle deferred.
 
 ## References
 
