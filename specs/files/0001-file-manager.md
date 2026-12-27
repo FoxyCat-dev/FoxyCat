@@ -1,7 +1,7 @@
 ---
 spec: SPEC-FILES-001
 title: File Manager
-status: draft
+status: accepted
 area: FILES
 adrs: [ADR-0001, ADR-0004, ADR-0007]
 supersedes: []
@@ -27,8 +27,7 @@ This specification defines `foxycat-files`, FoxyCat's first-party file manager: 
 - Network locations (SMB/NFS/WebDAV), SFTP, archive browsing, or mounting/unmounting disks in v1.
 - Full-text/content search (filename search only).
 - File previews/properties dialogs and batch rename in v1.
-- Drag-and-drop unless selected in Open questions.
-- Image/video thumbnails unless selected in Open questions; default is MIME/icon rendering only.
+- Image/video thumbnails (v1 uses MIME/icon rendering only; confirmed).
 - A GUI settings window; configuration is TOML (`files.toml`).
 - Undo history beyond Trash.
 - Running as root or supporting privileged file operations (polkit/admin://).
@@ -44,6 +43,7 @@ This specification defines `foxycat-files`, FoxyCat's first-party file manager: 
 - **S7 — Search:** Ctrl+F searches the current folder recursively by filename, streams results without freezing the UI, and opens result locations on Enter.
 - **S8 — Errors:** A folder without read permission, a vanished file, or a broken symlink produces a clear message without crashing the file manager.
 - **S9 — Software rendering:** On a GPU-less environment the file manager renders and operates with tiny-skia.
+- **S10 — Drag and drop:** The user drags selected files onto a folder (moves them; Ctrl copies) or onto Trash (moves to Trash). The user drags files from another Wayland app into FoxyCat files (copied into the hovered/current folder) and drags files out of FoxyCat files into another Wayland app (offered as `text/uri-list` copy).
 
 ## Requirements
 
@@ -67,6 +67,8 @@ This specification defines `foxycat-files`, FoxyCat's first-party file manager: 
 - **FR-FILES-016 (MUST)** — Error handling and robustness: permission denied, vanished files, invalid paths, I/O failures, and cancellation must produce clear messages (dialog/banner/status) without crashing or leaving the window stuck; partial failures are summarized (succeeded/failed counts, per-item reasons); the view can be refreshed (F5) after external changes.
 - **FR-FILES-017 (SHOULD)** — Keyboard operation and focus: all interactive controls (toolbar, sidebar, content view, dialogs/menus, search field) SHOULD be reachable and operable by keyboard with visible focus; arrow/Enter/Escape behavior is consistent across menus and dialogs.
 - **FR-FILES-018 (MUST)** — Safety: opening files and launching helpers MUST NOT interpolate paths through a shell; recursive copy/search/delete MUST NOT follow directory symlinks into cycles; operations MUST validate destination relationships before starting; temporary/partial files created by cancelled or failed operations are cleaned up; file contents are never logged.
+- **FR-FILES-019 (MUST)** — In-app drag and drop: dragging selected item(s) from the content view MUST move them when dropped onto a folder entry (in the content view or a sidebar place); dropping onto the Trash sidebar entry MUST move them to Trash; holding Ctrl while dropping onto a folder MUST copy instead of move. Dragging an unselected item selects and drags only that item; dragging any selected item drags the whole selection. Valid drop targets (folders, sidebar places, Trash) MUST be highlighted during hover; dropping onto the current directory or an invalid target is a no-op with feedback. In-app drops MUST use the FR-FILES-010/011 operation engine (conflict dialog, progress, cancel, error reporting), and invalid moves (for example a folder into its own subtree) MUST be rejected without starting an operation.
+- **FR-FILES-020 (MUST)** — External Wayland drag and drop: as a drag source, dragging selected items out of a FoxyCat files window MUST offer `text/uri-list` containing percent-encoded `file://` URIs separated by CRLF for every selected item, and MUST negotiate only the copy action so originals are never deleted by external drops; drag feedback identifies the dragged items. As a drop destination, the file manager MUST accept `text/uri-list` drops, parse `file://` URIs (percent-decoded), and copy the referenced local files/directories into the hovered folder or sidebar place (or the current directory when dropped on empty content space) using the FR-FILES-010 operation engine (conflicts, progress, cancel, errors). Non-file URIs MUST be ignored with a diagnostic; sources offering only move MUST be rejected with feedback; Trash is not an external drop target. External drag and drop MUST work through Wayland data-device/DnD integration (implemented in `foxycat-common`/`foxycat-ui` where iced integration lacks it).
 
 ### Non-functional requirements
 
@@ -91,13 +93,21 @@ foxycat-files (process per window; app_id = "foxycat-files")
   │     ├── Operations: copy/move/rename/trash/delete with progress + cancel
   │     ├── Trash per Freedesktop Trash spec (info files, restore, empty, topdir trash)
   │     └── Search scanner (filename substring, no symlink-dir follow)
-  └── Config: files.toml via foxycat-config
+  ├── Clipboard & drag-and-drop: internal clipboard, in-app DnD, external Wayland DnD (text/uri-list)
+  ├── Config: files.toml via foxycat-config
 ```
 
 - UI event loop never performs blocking filesystem I/O; listing, metadata/icon lookup, search, and file operations run on worker threads and report progress/results back to iced via messages.
 - Opening files uses XDG MIME association/default application via standard XDG launch (`xdg-open`/portal when available); failure feedback goes to a dialog/banner.
 - Icons: system Freedesktop icon theme lookup for MIME/application icons (if a loader is available) with bundled FoxyCat fallback icons for folder/file/symlink/trash.
 - The Freedesktop Trash specification governs trash info files, same-filesystem moves, restore paths, and conflict handling.
+
+### Drag and drop
+
+- **In-app DnD:** A drag starts after a pointer motion threshold from a press on an item. The drag carries the selection (or just the pressed item if unselected). Hovering a folder/sidebar place/Trash highlights it as the drop target. Dropping on a folder moves the items into it; holding Ctrl copies; dropping on Trash calls the Trash operation (FR-FILES-011). Drops go through the same operation engine and conflict dialogs as paste (FR-FILES-010).
+- **External DnD as source:** Use the Wayland data-device drag source with `text/uri-list` (RFC 2483/XDND-style): each selected item's absolute path as `file://` URI, percent-encoded per RFC 3986, separated by `\r\n`; supported DnD action is `copy` only. Rejected drags leave the filesystem untouched; drag icon/feedback uses the item icon/name.
+- **External DnD as destination:** Accept `text/uri-list` offers; parse `file://` local URIs (skip other URI schemes with a diagnostic). Copy accepted files/directories into the hovered folder/sidebar place or the current folder on empty-space drops via the FR-FILES-010 engine. Select the copy action during negotiation; if the source offers only move, reject the drop with feedback. Trash does not accept external file drops. Dropped directories are copied recursively without following symlinked directories into cycles.
+- **Wayland integration:** Wayland data-device/DnD (source/offer, MIME negotiation, drag icon, finish/cancel) is provided through the iced/`foxycat-ui` stack; if the chosen iced integration lacks source or destination DnD support, a thin FoxyCat layer in `foxycat-ui` fills the gap and is validated with real external Wayland clients in the integration spike/manual seat tests.
 
 ### Keyboard shortcuts (fixed v1)
 
@@ -154,6 +164,8 @@ folders_first = true
 | FR-FILES-014 | Config fixture tests: defaults, valid combinations, invalid enum/type fallback with diagnostics, unknown key warnings, session toggles |
 | FR-FILES-015 | Locale tests (`en`, `ja`, `ja_JP.UTF-8`, `C`): UI strings, date/size formatting, XDG dir display names, verbatim filenames |
 | FR-FILES-016, FR-FILES-018 | Fault/edge tests: permission denied, vanished files, invalid path, operation cancellation/partial cleanup, copy into itself, symlink loops, shell-injection strings treated literally, no file content in logs |
+| FR-FILES-019 | In-app DnD tests on test backend: drag threshold, multi-selection vs unselected item, drop on folder/place/Trash, Ctrl-copy, hover highlight, invalid targets no-op, invalid subtree move rejected, conflicts/progress/cancel via operation engine |
+| FR-FILES-020 | Wayland DnD tests: `text/uri-list` encoding (percent-encoding, CRLF, all selected items), copy-only action negotiation, external drop parsing/percent-decoding and copy into hovered/current folder, non-file URI ignore, move-only source rejection, Trash rejection, operation-engine integration; manual external Wayland app drag in/out on a seat |
 | FR-FILES-017 | Keyboard-only UI tests: focus order in toolbar/sidebar/content/dialogs, visible focus, arrows/Enter/Escape |
 | NFR-FILES-001 | Dependency/license audit; pinned foxycat-common git deps check |
 | NFR-FILES-002 | tiny-skia-only build + GPU-less smoke test (browse, open, dialogs) |
@@ -161,8 +173,7 @@ folders_first = true
 
 ## Open questions
 
-- [ ] **Thumbnails:** Proposed default: icons/MIME icons only in v1 (lightweight; thumbnails added later). Alternatives: image thumbnails (JPEG/PNG/WebP/GIF) in v1; image + video thumbnails in v1.
-- [ ] **Drag and drop:** Proposed default: no drag-and-drop in v1 (cut/copy/paste and context menu only); drag-and-drop can be added later. Alternatives: in-app drag to move/copy; external Wayland drag-and-drop (dragging files to/from other apps) in v1.
+None. Thumbnails: icons/MIME icons only in v1. Drag and drop: in-app drag-and-drop and external Wayland drag-and-drop are in scope for v1 (FR-FILES-019, FR-FILES-020).
 
 ## References
 
