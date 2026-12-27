@@ -40,4 +40,4 @@ Front matter `status` is one of `draft`, `accepted`, `implemented`, `superseded`
 
 | Spec | Title | Status |
 | --- | --- | --- |
-| [SPEC-SYS-001](general/0001-product-scope.md) | FoxyCat Product Scope and Goals | draft |
+| [SPEC-SYS-001](general/0001-product-scope.md) | FoxyCat Product Scope and Goals | accepted |
