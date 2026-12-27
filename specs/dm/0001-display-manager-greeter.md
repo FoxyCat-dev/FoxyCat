@@ -1,7 +1,7 @@
 ---
 spec: SPEC-DM-001
 title: Display Manager Greeter
-status: draft
+status: accepted
 area: DM
 adrs: [ADR-0002, ADR-0004, ADR-0005]
 supersedes: []
@@ -29,7 +29,6 @@ This specification defines FoxyCat's display-manager experience: `foxycat-dm`, a
 - A standalone FoxyCat login daemon replacing greetd.
 - Avatar images, AccountsService integration, fingerprint-specific UI, or on-screen keyboard in this version. Arbitrary PAM prompts are handled generically through greetd auth messages.
 - The final theme system; only theme tokens are used.
-- Power actions, localization scope, and multi-output presentation are not yet decided (see Open questions).
 
 ## Scenarios
 
@@ -41,6 +40,9 @@ This specification defines FoxyCat's display-manager experience: `foxycat-dm`, a
 - **S6 — Cancel / switch user:** While an authentication prompt is pending, the user cancels or selects a different user; the pending greetd session is cancelled.
 - **S7 — greetd unavailable:** `GREETD_SOCK` is missing or the connection drops; the greeter shows an error state with a retry option instead of hanging or crashing.
 - **S8 — Logout:** After logging out of a FoxyCat session, greetd restarts the greeter and the login screen appears again.
+- **S9 — Power action:** The user chooses Shut Down, Restart, or Suspend on the greeter, confirms, and logind performs the action.
+- **S10 — Multiple outputs:** The interactive login UI appears only on the primary output while every other output shows the background.
+- **S11 — System locale:** A Japanese-locale system shows the greeter chrome in Japanese (with English fallback for untranslated strings); session names use localized `Name[locale]` entries.
 
 ## Requirements
 
@@ -68,7 +70,9 @@ This specification defines FoxyCat's display-manager experience: `foxycat-dm`, a
 - **FR-DM-015 (MUST)** — The greeter MUST persist TOML state in the greeter account's state directory (`$XDG_STATE_HOME/foxycat-dm/state.toml`, or `~/.local/state/foxycat-dm/state.toml` when `XDG_STATE_HOME` is unset) containing at least `last_session` (file ID) and `last_user` (username) after successful authentication or session start. Missing, unreadable, or malformed state MUST fall back to defaults without crashing.
 - **FR-DM-016 (MUST)** — The greeter MUST load its configuration as TOML through `foxycat-config` (`foxycat-common`). The initial greeter keys are `default_session` (desktop file ID without `.desktop`) and `background` (absolute path to an optional background image). Missing or invalid background files MUST fall back to the default FoxyCat background and emit a diagnostic; invalid configuration MUST be reported clearly rather than silently ignored. Generic loading, paths, and precedence are defined by `CFG` specifications.
 - **FR-DM-017 (SHOULD)** — All interactive controls SHOULD be operable by keyboard alone with visible focus: Tab/Shift+Tab move focus, Enter submits/acknowledges, and Escape cancels/returns to the previous step where applicable.
-- **FR-DM-018 (SHOULD)** — All greeter user-facing strings SHOULD come from a localizable string table, initially with English strings (see Open questions on localization).
+- **FR-DM-018 (MUST)** — All greeter user-facing strings MUST come from a localizable string catalog and MUST be displayed according to the effective locale resolved from `LC_ALL`, `LC_MESSAGES`, then `LANG` (normalizing forms such as `ja_JP.UTF-8` to `ja`, and falling back to English for `C`/`POSIX` or unsupported locales). English (`en`) and Japanese (`ja`) catalogs MUST be provided initially, and missing translations MUST fall back to English. Messages supplied by greetd/PAM are displayed as sent. Date and time text shown by the greeter MUST be formatted for the effective locale. Session names follow localized `Name[locale]` lookup per FR-DM-004.
+- **FR-DM-019 (MUST)** — The greeter MUST provide Shut Down, Restart, and Suspend actions, each guarded by a confirmation step naming the action. Actions MUST be performed through logind's D-Bus methods (`org.freedesktop.login1.Manager` `PowerOff`, `Reboot`, `Suspend`). FoxyCat's `foxycat-dm` packaging MUST install a polkit rule authorizing only the greeter account for the corresponding logind actions (`org.freedesktop.login1.power-off`, `org.freedesktop.login1.reboot`, `org.freedesktop.login1.suspend`). If a request is denied or fails, the greeter MUST show a clear error and remain usable without crashing. Triggering a power action while an authentication flow is pending MUST cancel that pending greetd session first.
+- **FR-DM-020 (MUST)** — The greeter MUST show its interactive login UI on exactly one output: the primary output determined by `foxycat-wm` (the configured primary output, or the first connected output when none is configured). Every other connected output MUST show the configured or default background without interactive controls. Output hotplug MUST NOT crash the greeter; if the primary output disappears, the interactive UI MUST move to the new primary (or the first remaining output).
 
 ### Non-functional requirements
 
@@ -120,7 +124,17 @@ greetd -- on start_session success + greeter process exit 0 --> starts selected 
 - **Error:** incorrect credentials show an inline error without wiping the chosen user/session; session/connection errors show a message and a retry action.
 - **Fatal/connection error:** "Cannot contact greetd" style screen with Retry; retry reconnects to `$GREETD_SOCK`.
 - **No sessions:** message that no Wayland sessions were found; login cannot start a session until one becomes available (greeter may be restarted by greetd).
-- **Identity:** FoxyCat branding and clock/date, background from config or default token-based background; visual styling uses theme tokens.
+- **Identity:** FoxyCat branding and clock/date (formatted for the effective locale), background from config or default token-based background; visual styling uses theme tokens.
+- **Power actions:** Shut Down, Restart, and Suspend controls open a confirmation dialog; confirming cancels any pending authentication session and calls logind; canceling returns to the login state unchanged.
+- **Localization:** resolved locale selects the message catalog (`en`, `ja` initially) and locale-specific date/time formatting; PAM/greetd prompt text is shown verbatim.
+- **Outputs:** one interactive greeter surface on the primary output; background-only surfaces on all other outputs. `foxycat-wm` greeter mode provides output information and primary-output selection to the greeter UI through `foxycat-common`.
+
+### Power actions and privilege model
+
+- `foxycat-dm` calls `org.freedesktop.login1.Manager` methods `PowerOff(false)`, `Reboot(false)`, and `Suspend(false)` over the system bus (D-Bus).
+- `foxycat-dm` packaging ships a polkit rule (for example `/etc/polkit-1/rules.d/50-foxycat-dm.rules`) that returns `YES` only for the greeter account (the account running greetd greeters, typically `greeter`) and only for `org.freedesktop.login1.power-off`, `org.freedesktop.login1.reboot`, and `org.freedesktop.login1.suspend`. It MUST NOT grant `*-multiple-sessions`, `*-ignore-inhibit`, or unrelated actions.
+- If another session causes logind to require a broader action, or polkit denies the request, the greeter shows the returned error and stays on screen.
+- The polkit rule is installed by packaging; the exact install path and distro integration are defined in packaging docs/specs.
 
 ### State file
 
@@ -152,15 +166,16 @@ Theme tokens from `foxycat-common` define colors, typography, spacing, radii, an
 | FR-DM-007, FR-DM-008, FR-DM-015 | Unit tests for account filtering and state load/save/corruption; UI test for manual username entry |
 | FR-DM-014 | Unit/integration test with missing socket and closed socket; UI shows error with retry and no credentials appear in logs |
 | FR-DM-016 | Unit tests with `foxycat-config` fixtures: valid, missing background, invalid keys |
-| FR-DM-017, NFR-DM-002, NFR-DM-003 | Keyboard-only UI tests/manual check; smoke test with software rendering in a GPU-less environment; async IPC responsiveness test |
-| FR-DM-018, NFR-DM-001, NFR-DM-004 | Review/dependency audit (no Qt/GTK crates); log capture asserting secrets never appear; zeroization review/tests |
+| FR-DM-017 | Keyboard-only UI tests/manual check |
+| FR-DM-018 | Locale fallback tests (`en_US`, `ja_JP.UTF-8`, `C`, unsupported, partial catalogs), date/time formatting, localized session names |
+| FR-DM-019 | Unit tests against a mock logind D-Bus service; packaging test validating the polkit rule; integration test on a test seat/VM for each action and the denied/error path |
+| FR-DM-020 | Multi-output integration test with the headless compositor backend: interactive surface on primary only, background on other outputs, primary removal hotplug |
+| NFR-DM-002, NFR-DM-003 | Smoke test with software rendering in a GPU-less environment; async IPC responsiveness test |
+| NFR-DM-001, NFR-DM-004 | Review/dependency audit (no Qt/GTK crates); log capture asserting secrets never appear; zeroization review/tests |
 
 ## Open questions
 
-- [ ] **Power actions:** Should the greeter offer power/restart/suspend buttons in v1? If yes, what is the privilege model (for example a polkit rule allowing the greeter account to call logind power actions, or using a privileged helper)? Proposed default: omit power actions in the greeter for v1.
-- [ ] **Localization:** Should the greeter follow the system locale from the start (at least English and Japanese), or ship English only initially with the localizable string table ready? Proposed default: English-only strings in v1, string table from day one.
-- [ ] **Multi-output:** Should every connected output show the greeter, or only the primary output with the background repeated on the others? Proposed default: interactive greeter on the primary output, background on all outputs.
-- [ ] **Account list visibility:** Is showing enumerated human accounts acceptable, or should the greeter default to typing a username? Proposed default: account list plus "Other user", as specified.
+None. Power actions, localization, multi-output presentation, and account-list visibility are resolved by FR-DM-007, FR-DM-008, FR-DM-018, FR-DM-019, and FR-DM-020.
 
 ## References
 
