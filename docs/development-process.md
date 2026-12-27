@@ -70,7 +70,7 @@ A spec with open questions may only become `accepted` when every question is res
 - **Branch names:** `spec/<area>-<spec-number>-<slug>`, `feat/<area>-<slug>`, `fix/<area>-<slug>`, `docs/<slug>`, `chore/<slug>`.
 - **PR titles:** `spec(<area>): ...`, `feat(<area>): ...`, `fix(<area>): ...`, `docs: ...`, `chore: ...`. The squash-merge commit uses the PR title.
 - **Commit messages** on branches should be concise, imperative, and in English.
-- **CI:** once CI exists, every PR must pass required checks before merging.
+- **CI:** GitHub Actions. Once workflows exist, every PR must pass required checks before merging. Builds run on hosted runners; real-seat, DRM, and low-end hardware checks run manually on reference hardware.
 
 ### Definition of Done
 

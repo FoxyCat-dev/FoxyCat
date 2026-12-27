@@ -83,6 +83,7 @@ FoxyCat's own GUI components use iced and do not link Qt or GTK.
 
 - Rust with Smithay and iced/wgpu has a heavy first-time compile and link. Clean builds take several minutes on a 4-core-class machine and can be much slower on weak hardware; on Reference Hardware B (2 GB RAM), building and especially linking FoxyCat may exhaust memory. Reference Hardware B is a runtime target, not a build machine: development happens on Reference Hardware A or CI, and Reference Hardware B runs prebuilt binaries.
 - Incremental builds are much faster than clean builds; the full dependency graph is only rebuilt after dependency or profile changes.
+- CI and release builds run on GitHub Actions with standard hosted runners (4 vCPU / 16 GB RAM class) and Cargo dependency caching. Release artifacts are attached to GitHub Releases; Reference Hardware B installs prebuilt binaries. Hardware-specific checks that hosted runners cannot perform (real DRM/seat, login on Reference Hardware B, GPU behavior) are run manually on Reference Hardware A/B.
 - Keep Cargo `target/` caches (and optionally `sccache`), use debug builds during development, avoid LTO in development/test profiles, and use a fast linker such as `lld` or `mold` when available.
 - Gate optional renderers/features (for example iced's wgpu versus tiny-skia renderers, optional Smithay features) so low-end builds do not compile unused functionality.
 - The first implementation spike measures clean/incremental build time, build memory, binary size, and idle memory on Reference Hardware A.
