@@ -35,7 +35,7 @@ FoxyCat is a lightweight, design-conscious Linux desktop environment. It consist
 
 - **Supported systems:** Linux distributions with systemd, logind, and a working Wayland/DRM stack. Arch Linux is the primary development and testing distribution, but base components must not depend on Arch-specific paths, patches, or packages.
 - **Reference Hardware A:** the maintainer's current PC (modern, sufficient RAM), used for development.
-- **Reference Hardware B:** an older PC with 2 GB RAM and an integrated GPU. Exact specifications are listed under Open Questions.
+- **Reference Hardware B:** an older PC with 2 GB RAM and an early-2010s integrated GPU (Intel HD Graphics 3000/4000-class or equivalent). This is the aspirational low-end target.
 
 ## System components
 
@@ -45,7 +45,7 @@ FoxyCat is a lightweight, design-conscious Linux desktop environment. It consist
 | `foxycat-wm` | Wayland compositor and window manager on Smithay (ADR-0003), including XWayland, layer-shell, session-lock support, IPC, and greeter mode |
 | `foxycat-shell` | Panel, launcher, notifications, OSD, lock screen UI, logout/power dialog, and initial settings UI |
 | `foxycat-common` | Shared crates: configuration, theme tokens, IPC, and UI integration (layer-shell glue) |
-| `foxycat-portal` | `xdg-desktop-portal` backend (scope and timing TBD) |
+| `foxycat-portal` | FoxyCat's own `xdg-desktop-portal` backend (in scope; interfaces and milestones defined by a `PORTAL` spec) |
 | `foxycat-terminal` | Terminal emulator app, reusing `alacritty_terminal` for the PTY/ANSI core with a FoxyCat UI |
 | `foxycat-files` | File manager app using iced |
 
@@ -71,14 +71,15 @@ FoxyCat is a lightweight, design-conscious Linux desktop environment. It consist
 - **FR-SYS-007 (SHOULD)** — FoxyCat GUI components SHOULD obtain colors, corner radii, typography, spacing, and icon references from theme tokens, so a theme system can be introduced later without rewriting UI code.
 - **FR-SYS-008 (MUST)** — Greeter mode and normal mode of `foxycat-wm` MUST share the same compositor implementation; greeter mode MUST NOT start the desktop shell or user applications.
 - **FR-SYS-009 (MUST)** — `foxycat-wm` MUST start and manage XWayland when available so X11 applications can run inside a FoxyCat session.
+- **FR-SYS-010 (MUST)** — FoxyCat MUST provide its own `xdg-desktop-portal` backend, `foxycat-portal`, for portal-dependent desktop features; the supported portal interfaces and delivery milestones are defined by a future `PORTAL` specification.
 
 ### Non-functional requirements
 
 - **NFR-SYS-001 (MUST)** — FoxyCat-authored GUI components MUST NOT link or require Qt or GTK; GUI components use iced (ADR-0004).
-- **NFR-SYS-002 (SHOULD; target pending confirmation)** — On Reference Hardware B, at idle after login, the combined memory (proportional set size) of `foxycat-wm` and `foxycat-shell` SHOULD be at most 300 MiB.
-- **NFR-SYS-003 (SHOULD; target pending confirmation)** — On Reference Hardware B, the time from successful authentication to a usable desktop SHOULD be at most 3 seconds.
+- **NFR-SYS-002 (SHOULD)** — On Reference Hardware B, at idle after login, the combined memory (proportional set size) of `foxycat-wm` and `foxycat-shell` SHOULD be at most 300 MiB.
+- **NFR-SYS-003 (SHOULD)** — On Reference Hardware B, the time from successful authentication to a usable desktop SHOULD be at most 3 seconds.
 - **NFR-SYS-004 (MUST)** — FoxyCat MUST support hardware-accelerated rendering on GPUs supported by the Linux DRM/Mesa stack, including integrated GPUs.
-- **NFR-SYS-005 (SHOULD)** — FoxyCat SHOULD remain usable without GPU acceleration through CPU-based software rendering, accepting reduced visual effects.
+- **NFR-SYS-005 (SHOULD)** — FoxyCat SHOULD remain usable without GPU acceleration through CPU-based software rendering, accepting reduced visual effects. This is a best-effort fallback beyond Reference Hardware B.
 - **NFR-SYS-006 (MUST)** — Base components MUST NOT rely on distribution-specific paths, patches, or dependencies and MUST run on any Linux distribution providing systemd, logind, and the required standard Linux/Wayland libraries.
 - **NFR-SYS-007 (MUST)** — FoxyCat MUST be distributable under the MIT license and link only dependencies compatible with MIT distribution (ADR-0006).
 
@@ -89,7 +90,7 @@ FoxyCat is a lightweight, design-conscious Linux desktop environment. It consist
 - **Configuration:** TOML, handled by `foxycat-common`. Paths, precedence, and schema are defined by future `CFG` specifications.
 - **Theming:** Theme tokens cover colors, radii, typography, spacing, and icon references. The token layer is an implementation concern of `foxycat-common`; the theme system itself is deferred.
 - **Apps:** `foxycat-terminal` reuses `alacritty_terminal` for PTY and ANSI handling and implements its own UI and integration. `foxycat-files` is built with iced.
-- **Portals:** The base session does not require `foxycat-portal` for login, window management, shell, or the first-party apps' own file dialogs. Portal-dependent features (sandboxed app file access dialogs, screenshots, screen sharing) are defined by a future `PORTAL` specification. Whether a temporary external backend is acceptable is an open question.
+- **Portals:** The base session and the first-party apps' own file dialogs do not require `xdg-desktop-portal`. FoxyCat provides its own backend, `foxycat-portal`, for portal-dependent features such as file choosers for sandboxed apps, screenshots, and screen sharing. Portal interfaces and milestones are defined by a future `PORTAL` specification. `xdg-desktop-portal-gtk` is not a planned dependency of FoxyCat.
 
 ## Verification
 
@@ -101,6 +102,7 @@ FoxyCat is a lightweight, design-conscious Linux desktop environment. It consist
 | FR-SYS-006 | Unit tests in `foxycat-config` plus integration test with invalid TOML |
 | FR-SYS-007 | Review checklist and visual smoke test; token usage check once tooling exists |
 | FR-SYS-009 | Integration test launching an X11 test client under XWayland |
+| FR-SYS-010 | Portal backend integration tests defined by the `PORTAL` specification |
 | NFR-SYS-001 | Dependency audit (no Qt/GTK crates linked into FoxyCat GUI binaries) |
 | NFR-SYS-002, NFR-SYS-003 | Benchmark on Reference Hardware B; measurement procedure defined in a verification doc |
 | NFR-SYS-004, NFR-SYS-005 | GPU smoke tests on reference hardware; software-rendering smoke test in a GPU-less environment (for example a VM or DRM-less test setup) |
@@ -109,10 +111,7 @@ FoxyCat is a lightweight, design-conscious Linux desktop environment. It consist
 
 ## Open questions
 
-- [ ] **Portal:** Should `foxycat-portal` be implemented before the first usable release, and is using `xdg-desktop-portal-gtk` as a temporary external fallback acceptable? This determines whether GTK-based packages would be recommended in the interim.
-- [ ] **Reference Hardware B:** What are the exact specs (CPU, integrated GPU, RAM) of the 2 GB target machine, and is software rendering without any usable GPU a required target or best-effort?
-- [ ] **Numeric lightweight targets:** Confirm the proposed 300 MiB idle memory (PSS) and 3-second login-to-usable-desktop targets, or provide different numbers.
-- [ ] **Theme system:** Deferred by decision; no acceptance blocker for this spec. Theme tokens remain in scope.
+None. The theme system remains explicitly deferred (see Non-goals); this does not block acceptance of this specification.
 
 ## References
 

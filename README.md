@@ -30,7 +30,7 @@ Core:
 - `foxycat-shell` — panel, launcher, notifications, OSD, lock UI, settings UI
 - `foxycat-dm` — display manager greeter for greetd
 - `foxycat-common` — shared config, IPC, theme tokens, and UI integration crates
-- `foxycat-portal` — xdg-desktop-portal backend (timing TBD)
+- `foxycat-portal` — FoxyCat's own xdg-desktop-portal backend (delivered after the base session)
 
 Apps:
 

@@ -49,7 +49,7 @@ All repositories live under the `foxycat-dev` GitHub organization.
 | `foxycat-dm` | greeter | Login UI and session picker for greetd, greeter configuration, FoxyCat session entry |
 | `foxycat-shell` | desktop shell | Panel, launcher, notifications, OSD, lock screen UI, logout/power dialog, settings UI (initially) |
 | `foxycat-common` | shared crates | Configuration loading/validation, theme tokens, WM↔shell IPC, shared UI integration (layer-shell/iced glue) |
-| `foxycat-portal` | portal backend | `xdg-desktop-portal` backend (timing TBD; see open questions) |
+| `foxycat-portal` | portal backend | FoxyCat's own `xdg-desktop-portal` backend; in scope, interfaces and milestones defined by a `PORTAL` spec |
 | `foxycat-terminal` | terminal | Terminal emulator app; PTY/ANSI core via `alacritty_terminal`, FoxyCat UI and integration |
 | `foxycat-files` | file manager | File manager app built with iced |
 
@@ -76,14 +76,22 @@ FoxyCat's own GUI components use iced and do not link Qt or GTK.
 ## Compatibility and performance scope
 
 - Target: any Linux distribution providing systemd, logind, and a working Wayland/DRM stack. Arch Linux is the primary development and testing distribution, but no Arch-specific assumptions are allowed in base components.
-- Reference hardware and numeric lightweight targets are defined in [`SPEC-SYS-001`](../specs/general/0001-product-scope.md) and are still being finalized.
+- Reference hardware and numeric lightweight targets are defined in [`SPEC-SYS-001`](../specs/general/0001-product-scope.md): Reference Hardware B is a 2 GB RAM PC with an early-2010s integrated GPU; targets include at most 300 MiB idle memory (PSS) for `foxycat-wm` + `foxycat-shell` and at most 3 seconds from authentication to a usable desktop.
 - First-party apps initially: terminal and file manager. Other apps may follow, each in its own `foxycat-<name>` repository.
+
+## Build and development considerations
+
+- Rust with Smithay and iced/wgpu has a heavy first-time compile and link. Clean builds take several minutes on a 4-core-class machine and can be much slower on weak hardware; on Reference Hardware B (2 GB RAM), building and especially linking FoxyCat may exhaust memory. Reference Hardware B is a runtime target, not a build machine: development happens on Reference Hardware A or CI, and Reference Hardware B runs prebuilt binaries.
+- Incremental builds are much faster than clean builds; the full dependency graph is only rebuilt after dependency or profile changes.
+- Keep Cargo `target/` caches (and optionally `sccache`), use debug builds during development, avoid LTO in development/test profiles, and use a fast linker such as `lld` or `mold` when available.
+- Gate optional renderers/features (for example iced's wgpu versus tiny-skia renderers, optional Smithay features) so low-end builds do not compile unused functionality.
+- The first implementation spike measures clean/incremental build time, build memory, binary size, and idle memory on Reference Hardware A.
 
 ## Deferred areas
 
 - Final theme system: only theme tokens are designed for now.
-- xdg-desktop-portal backend: scope and timing depend on whether a GTK-based fallback portal is acceptable in the interim.
-- Exact software-rendering support expectations for machines without a usable GPU.
+- Software-rendering-only environments (no usable GPU): best-effort fallback, not a hard target.
+- Portal interface coverage and delivery milestones: `foxycat-portal` is in scope; its first interfaces are defined by `PORTAL` specs.
 - Repositories for additional apps, settings (if split from the shell), theme assets, and website.
 
 New repositories or architectural changes require an ADR update or a new ADR (see [ADR-0008](adr/0008-repository-layout.md)).
