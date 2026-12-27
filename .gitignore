@@ -1,0 +1,16 @@
+# Rust / Cargo build artifacts
+target/
+**/target/
+
+# Editors
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+
+# Nix / misc build results
+result/
+result-*
