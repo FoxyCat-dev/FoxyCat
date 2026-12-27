@@ -17,3 +17,4 @@ ADRs capture architectural decisions that are expensive to reverse or that const
 | [ADR-0007](0007-toml-configuration.md) | Use TOML for configuration | Accepted |
 | [ADR-0008](0008-repository-layout.md) | Repository layout and naming | Accepted |
 | [ADR-0009](0009-spec-driven-development.md) | Specification-driven development | Accepted |
+| [ADR-0010](0010-iced-exwlshell-integration.md) | Use iced_exwlshell for iced Wayland shell integration | Accepted |
