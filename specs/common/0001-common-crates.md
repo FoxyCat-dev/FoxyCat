@@ -1,7 +1,7 @@
 ---
 spec: SPEC-COMMON-001
 title: Shared Common Crates
-status: draft
+status: accepted
 area: COMMON
 adrs: [ADR-0001, ADR-0004, ADR-0007]
 supersedes: []
@@ -72,6 +72,7 @@ This specification defines the `foxycat-common` repository: the shared Rust work
 - **FR-COMMON-020 (SHOULD)** — The iced renderer path MUST be selectable via Cargo features so builds can include GPU rendering (wgpu) and/or CPU software rendering (tiny-skia) independently; the tiny-skia-only build MUST render FoxyCat UI in a GPU-less environment.
 - **FR-COMMON-021 (MUST)** — Before `foxycat-dm` or `foxycat-shell` relies on `foxycat-ui`'s layer-shell/session-lock integration for implementation, a spike MUST validate the chosen approach against the capability list in FR-COMMON-015/016/017, multiple surfaces/outputs, popups/menus where required, and both renderer paths. The outcome MUST be recorded in an ADR (accepting the integration crate or recording a replacement approach).
 - **FR-COMMON-022 (MUST)** — `foxycat-common` MUST bundle a minimal FoxyCat-owned symbolic icon set (MIT-licensed, shipped in the workspace) covering every FoxyCat UI icon token, and `foxycat-ui` MUST render icon tokens from this bundled set by default so FoxyCat UI does not depend on an installed Freedesktop icon theme. Application icons and system tray icons are outside this set and come from the system icon theme or the application.
+- **FR-COMMON-023 (MUST)** — During initial development, other FoxyCat repositories MUST consume the `foxycat-common` crates via pinned git revisions or tags (exact `rev` or `tag`) rather than floating branch references. Publishing to crates.io is deferred: no FoxyCat crate is published to crates.io until that decision is revisited.
 
 ### Non-functional requirements
 
@@ -157,7 +158,9 @@ Message examples:
 
 ### Crate versioning and consumption
 
-All workspace crates share a version and are consumed by the other FoxyCat repositories through Cargo. Distribution method is an open question (git revision/tag pinning during early development versus crates.io once stable).
+- All workspace crates share a version (semantic versioning; pre-1.0 conventions while APIs are unstable) and are consumed by other FoxyCat repositories through Cargo.
+- During the initial development phase, dependent repositories depend on these crates via a pinned git revision or tag of `foxycat-common` (Cargo git dependency with an exact `rev` or `tag`), not via floating branch references (FR-COMMON-023).
+- Publishing to crates.io is on hold/deferred (decided 2026-12-27). No FoxyCat crate is published to crates.io until this decision is revisited and this specification is updated.
 
 ## Verification
 
@@ -179,14 +182,13 @@ All workspace crates share a version and are consumed by the other FoxyCat repos
 | FR-COMMON-020 | CI matrix builds with wgpu-only, tiny-skia-only, and default features; software-rendering smoke test in a GPU-less environment |
 | FR-COMMON-021 | Spike report and merged ADR recording the chosen integration approach before dependent component implementation |
 | FR-COMMON-022 | Asset check: every FoxyCat UI icon token resolves to a bundled MIT-licensed icon asset; UI test renders all icon tokens with no system icon theme installed |
+| FR-COMMON-023 | CI/dependency audit of FoxyCat repositories confirms `foxycat-common` git dependencies are pinned to exact rev/tag and no crates.io publication exists while deferred |
 | NFR-COMMON-001 | License/dependency audit in CI; review of dependency footprint |
 | NFR-COMMON-002 | Benchmark on Reference Hardware B: snapshot size for the typical state and local request/response latency distribution |
 
 ## Open questions
 
-- [ ] **Common crate distribution:** Should other repositories depend on `foxycat-common` via pinned git revisions/tags during early development (proposed; publish to crates.io once APIs stabilize), or should the crates be published to crates.io from the start?
-
-Default theme direction (dark base + fluorescent orange primary + fluorescent blue secondary) and icon source (bundled minimal symbolic icon set; app/tray icons from the system) are resolved.
+None. Default theme direction, icon source, and crate distribution (pinned git revisions/tags now; crates.io publication deferred) are resolved.
 
 ## References
 
