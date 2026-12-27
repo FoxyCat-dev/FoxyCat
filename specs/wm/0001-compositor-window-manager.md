@@ -71,6 +71,8 @@ This specification defines `foxycat-wm`, FoxyCat's Wayland compositor and window
 - **FR-WM-020 (MUST)** — Default keybindings MUST be active without user configuration and MUST be overridable through the `[keybindings]` TOML table (FR-WM-023):
   - `spawn_terminal` = `Super+Return` (launches `foxycat-terminal`)
   - `spawn_files` = `Super+E` (launches `foxycat-files`)
+  - `toggle_launcher` = `Super+Space` (runs `foxycat-shell --toggle-launcher`)
+  - `lock_session` = `Super+L` (runs `foxycat-shell --lock`)
   - `cycle_next_window` = `Alt+Tab`, `cycle_prev_window` = `Alt+Shift+Tab` (MRU order among toplevels on the active workspace; restores minimized ones)
   - `close_window` = `Alt+F4`
   - `workspace_next` = `Super+Page_Down`, `workspace_prev` = `Super+Page_Up`
@@ -81,6 +83,7 @@ This specification defines `foxycat-wm`, FoxyCat's Wayland compositor and window
 - **FR-WM-021 (MUST)** — The IPC server MUST implement `SPEC-COMMON-001` in both normal and greeter modes: snapshot plus workspace/output/toplevel/focus events consistent with compositor state, and v1 commands `activate_workspace`, `focus_toplevel` (also unminimizing/restoring as needed), and `close_toplevel`. IPC handling MUST NOT block rendering or input, and malformed/slow clients MUST be isolated per `SPEC-COMMON-001`. The greeter MUST be able to connect as a client named `foxycat-dm` to obtain output/primary metadata.
 - **FR-WM-022 (MUST)** — Fault isolation: a Wayland/XWayland client disconnecting, crashing, or violating protocol MUST NOT crash the compositor; its surfaces/toplevels MUST be removed and IPC events (`toplevel_removed`, `focus_changed`, etc.) emitted. Output removal, shell crash, and invalid IPC commands MUST likewise leave the compositor alive and consistent.
 - **FR-WM-023 (MUST)** — WM configuration MUST be loaded through `foxycat-config` as TOML (`wm.toml`) per `SPEC-CFG-001`, including at least `renderer`, `[input.keyboard]` (`layout`, `variant`, `options`), `[outputs."<connector>"]` (`enabled`, `mode`, `position`, `scale`, `rotation`, `primary`), and `[keybindings]` (FR-WM-020 actions). Missing keys use built-in defaults; unknown keys are warnings; invalid values (types, ranges, enums, duplicate primaries, invalid/conflicting chords) follow `SPEC-CFG-001` fallback and diagnostics.
+- **FR-WM-024 (MUST)** — On receiving `SIGHUP` (for example after saving keybindings from the shell settings editor, `SPEC-SHELL-001` FR-SHELL-020), `foxycat-wm` MUST reload `wm.toml` through `foxycat-config` per `SPEC-CFG-001` and apply `[keybindings]` and `[input.keyboard]` live without restarting the compositor. Configuration keys without live-apply support (`renderer`, `[outputs.*]`) MUST keep their current runtime values and emit an informational diagnostic when their values differ after reload. Invalid reloaded configuration MUST follow `SPEC-CFG-001` (built-in defaults for applied settings with diagnostics); reload must NEVER terminate the compositor.
 
 ### Non-functional requirements
 
@@ -126,6 +129,8 @@ primary = true             # at most one output; default false
 # All entries optional; omitted actions keep their defaults. "" disables an action.
 spawn_terminal = "Super+Return"
 spawn_files = "Super+E"
+toggle_launcher = "Super+Space"
+lock_session = "Super+L"
 cycle_next_window = "Alt+Tab"
 close_window = "Alt+F4"
 workspace_next = "Super+Page_Down"
@@ -134,6 +139,7 @@ snap_left = "Super+Left"
 
 - Output tables are keyed by connector name; unknown connector entries are ignored with a warning (the connector is absent).
 - Invalid enum strings, duplicate primary outputs, invalid chords, or two actions bound to the same chord are validation errors handled per `SPEC-CFG-001` (fallback to built-in defaults with diagnostics). Unknown keybinding action names are warnings and skipped.
+- **SIGHUP reload:** on `SIGHUP`, reload `wm.toml` with `foxycat-config`, re-apply `[keybindings]` and `[input.keyboard]` live, log an informational diagnostic when unsupported live keys (`renderer`, `[outputs.*]`) changed, and fall back to defaults with diagnostics on invalid config (FR-WM-024). The shell settings editor triggers this after writing user config files.
 
 ### Window management model (floating stacking)
 
@@ -172,9 +178,10 @@ snap_left = "Super+Left"
 | FR-WM-013 | Integration test with an X11 test client: map, focus, move/resize, workspace, decoration, close; DISPLAY environment check in shell/app; clipboard smoke test; missing-XWayland startup path |
 | FR-WM-014 | Security integration tests with a lock client: lock surfaces cover outputs, input goes only to lock surfaces, unlock only on request, output hotplug while locked, lock-client crash keeps session locked |
 | FR-WM-015, FR-WM-016, FR-WM-017, FR-WM-018 | Window-management integration tests on test/nested backend: focus/raise/activation, transient stacking, move/resize/button actions, maximize/restore geometry, work-area bounds, min/max size hints, cascade placement, edge snapping/restore, modifier behavior |
-| FR-WM-019, FR-WM-020 | Workspace and keybinding integration tests: dynamic invariants (trailing empty workspace, append/remove/renumber, active-empty transitions), event upserts, IPC switching, move-and-follow, MRU cycle, default and overridden keybindings, disabled actions, conflict/invalid chord diagnostics, failed spawn diagnostic |
+| FR-WM-019, FR-WM-020 | Workspace and keybinding integration tests: dynamic invariants (trailing empty workspace, append/remove/renumber, active-empty transitions), event upserts, IPC switching, move-and-follow, MRU cycle, default and overridden keybindings (including `toggle_launcher`/`lock_session` spawn commands), disabled actions, conflict/invalid chord diagnostics, failed spawn diagnostic |
 | FR-WM-021, FR-WM-022 | IPC end-to-end tests from `SPEC-COMMON-001` verification; client-crash/disconnect tests; invalid command tests; state/event consistency checks after faults |
 | FR-WM-023 | Config fixture tests for all WM keys, defaults, and invalid values/fallback diagnostics |
+| FR-WM-024 | Signal-triggered reload tests: keybindings and keyboard layout take effect live, renderer/output changes keep runtime values with diagnostic, invalid reload falls back with diagnostics, compositor survives all reload cases |
 | NFR-WM-001 | PSS measurement of `foxycat-wm` at idle on Reference Hardware B |
 | NFR-WM-002 | Dependency/license audit in CI; `foxycat-common` git dependencies pinned to exact rev/tag |
 
