@@ -32,13 +32,13 @@ This specification defines `foxycat-wm`, FoxyCat's Wayland compositor and window
 - Screen capture, screen sharing, and remote-desktop protocols in this spec (portal/screen-cast comes later).
 - Multi-seat or remote sessions.
 - The final theme system; decoration visuals use theme tokens from `foxycat-theme`.
-- Dynamic tiling or a full hybrid layout engine unless selected in Open questions; the draft requirements assume the proposed floating-stacking model.
+- Tiling window management or a layout engine; FoxyCat uses floating, overlapping windows (decided), with edge snapping and Alt+Tab switching.
 
 ## Scenarios
 
 - **S1 — Session start:** greetd logs the user in and starts the FoxyCat session. `foxycat-wm` takes over the seat via libseat/logind, configures outputs and input, starts XWayland and the IPC server, then launches `foxycat-shell`; the desktop becomes usable.
 - **S2 — Window lifecycle:** The user opens the terminal and file manager, focuses and raises windows by clicking, moves/resizes them, maximizes, minimizes, restores, and closes them.
-- **S3 — Workspace switch:** The user presses Super+2 or clicks a workspace indicator in the shell panel. The active workspace changes, windows on the previous workspace disappear, and IPC state events update the shell.
+- **S3 — Workspace switch:** The user presses Super+Page_Down (or clicks a workspace indicator in the shell panel). The next workspace becomes active, windows on the previous workspace disappear, a new trailing workspace is added when needed, and IPC state events update the shell.
 - **S4 — X11 app:** The user starts an X11 application; XWayland maps it and `foxycat-wm` manages it like a native toplevel (focus, move/resize, workspaces, decorations).
 - **S5 — Lock:** The shell starts a session lock. Lock surfaces cover all outputs, input goes only to the lock screen, and the session cannot be shown or unlocked until the protocol unlock occurs.
 - **S6 — Greeter:** greetd runs `foxycat-wm --greeter`. The compositor starts `foxycat-dm greeter`, exposes output information (including the primary output) over IPC, and does not start the shell or XWayland. When the greeter exits successfully, the compositor exits 0 so greetd starts the chosen session.
@@ -59,19 +59,28 @@ This specification defines `foxycat-wm`, FoxyCat's Wayland compositor and window
 - **FR-WM-008 (SHOULD)** — `foxycat-wm` SHOULD provide a nested (winit) or headless backend mode for development and automated tests, selected by command-line flags, while production sessions use the udev backend.
 - **FR-WM-009 (MUST)** — The compositor MUST implement at least these Wayland protocols: `wl_compositor`, `wl_subcompositor`, `wl_shm`, `wl_seat`, `wl_output`, `wl_data_device_manager`, `xdg_wm_base` (xdg-shell), `zxdg_decoration_manager_v1`, `xdg_activation_v1`, `xdg_output_v1`, `wlr_layer_shell_v1`, `ext_session_lock_v1`, `viewporter`, `wp_single_pixel_buffer_v1`, `wp_primary_selection_unstable_v1`, `zwp_idle_inhibit_manager_v1`, `zwp_pointer_constraints_v1`, and `zwp_relative_pointer_v1`. Additional protocols may be added without changing this requirement.
 - **FR-WM-010 (MUST)** — xdg-shell toplevel and popup handling MUST map/unmap surfaces, route and dismiss popups correctly (including outside-click grabs), honor client-requested fullscreen and maximized states, and keep popups positioned relative to their parents. Invalid or misbehaving clients MUST NOT crash the compositor.
-- **FR-WM-011 (MUST; decoration policy pending confirmation)** — The compositor MUST draw FoxyCat-specific server-side decorations (titlebar with title, and close/minimize/maximize controls using bundled FoxyCat icon assets and `foxycat-theme` tokens) for managed toplevels. `zxdg_decoration_manager_v1` MUST be advertised with server-side decorations as the compositor's preferred mode for clients that support it; XWayland windows MUST always receive server-side decorations. Clients that do not support xdg-decoration (CSD-only clients) keep their own decorations.
+- **FR-WM-011 (MUST; decoration policy pending confirmation)** — The compositor MUST draw FoxyCat-specific server-side decorations (titlebar with title, and close/minimize/maximize controls using bundled FoxyCat icon assets and `foxycat-theme` tokens) for managed toplevels. `zxdg_decoration_manager_v1` MUST be advertised with server-side decorations as the compositor's preferred mode for clients that support it; XWayland windows MUST always receive server-side decorations. Clients that do not support xdg-decoration manage their own decorations.
 - **FR-WM-012 (MUST)** — Layer-shell handling MUST honor the protocol layers (background, bottom, top, overlay), anchors, margins, exclusive zones, and keyboard interactivity modes (`none`, `on-demand`, `exclusive`). The usable work area for maximized/snapped/tiled windows MUST exclude exclusive zones of panels/docks on each output. Non-interactive layer surfaces MUST NOT steal keyboard focus.
 - **FR-WM-013 (MUST)** — XWayland MUST be started during normal session startup when the XWayland binary is available, and X11 toplevels MUST be managed as first-class windows (focus, move/resize, maximize/minimize/close, workspaces, server-side decorations, task switching). The compositor MUST set `DISPLAY` for child processes and integrate X11 clipboard/selection with the Wayland data device. If XWayland is unavailable, the session MUST continue without X11 support and log a diagnostic.
 - **FR-WM-014 (MUST)** — The compositor MUST implement the `ext_session_lock_v1` server protocol securely: while locked, lock surfaces MUST cover every output and no other client content (including other lock/blank surfaces) may be shown, input MUST go only to lock surfaces, output changes must maintain coverage, and the compositor MUST NOT unlock unless the lock client requests unlock. If the lock client disconnects unexpectedly, the session MUST remain locked (no automatic unlock or exposure of locked content).
 - **FR-WM-015 (MUST)** — Focus management MUST use click-to-focus by default. Newly mapped toplevels MUST receive focus unless they are transient/dialog or an activation request indicates otherwise; `xdg_activation_v1` activation requests MUST be honored (focusing/raising the target and switching workspace if needed). The focused toplevel MUST be raised above normal windows; transient/dialog toplevels MUST stay above their parent. Focus changes MUST update IPC state and emit `focus_changed` / `toplevel_updated` / workspace events as appropriate.
 - **FR-WM-016 (MUST)** — Window operations MUST include move, resize, maximize/restore, minimize, close, and fullscreen/exit-fullscreen. Titlebar dragging MUST move windows, border dragging MUST resize them, double-clicking the titlebar MUST toggle maximize, and titlebar buttons MUST close/minimize/maximize. Dialogs/transients MUST close when their parent is destroyed. Minimized toplevels MUST be restorable via `focus_toplevel` or task switching.
-- **FR-WM-017 (MUST; floating model pending confirmation)** — In the floating-stacking model, new toplevels MUST be placed on the active output/workspace with a deterministic initial geometry (centered or cascaded, avoiding exact overlap where practical); maximized toplevels MUST fill the output's work area; resizing MUST respect min/max size hints; restoring from maximize MUST return to the previous geometry; dialogs/transients MUST be centered over their parent when opened.
-- **FR-WM-018 (MUST; floating model pending confirmation)** — Floating windows MUST support edge snapping: dragging a window to the left/right edge of the work area snaps it to that half; dragging to the top edge maximizes it; dragging a snapped/maximized window away restores its previous size; holding a modifier (default Shift during drag) MUST suppress snapping. Super+left-drag MUST move a window from anywhere; Super+right-drag MUST resize from anywhere.
-- **FR-WM-019 (MUST; workspace model pending confirmation)** — Workspaces MUST be fixed, numbered `1..workspace_count` (default 4, configurable 1–10), and shared across outputs (switching a workspace switches every output together). Each workspace MUST retain its toplevels; only the active workspace's toplevels are shown; empty workspaces are valid. Workspaces MUST be switchable via the IPC `activate_workspace` command and keyboard shortcuts; focused windows can be moved to another workspace via shortcut.
-- **FR-WM-020 (MUST)** — Default keybindings MUST be active without user configuration: Super+Return launches `foxycat-terminal`; Super+E launches `foxycat-files`; Alt+Tab / Alt+Shift+Tab cycle focus (most-recently-used order) among toplevels on the active workspace and restore minimized ones; Alt+F4 closes the focused toplevel; Super+1..9 activates workspace N when N ≤ `workspace_count`; Super+Shift+1..9 moves the focused toplevel to workspace N and switches to it; Super+Left/Right snaps left/right; Super+Up toggles maximize; Super+Down restores/unmaximizes or minimizes; Super+drag moves/resizes (FR-WM-018). Spawn failures MUST log a diagnostic without crashing.
+- **FR-WM-017 (MUST)** — In the floating-stacking model, new toplevels MUST be placed on the active output/workspace with a deterministic initial geometry (centered or cascaded, avoiding exact overlap where practical); maximized toplevels MUST fill the output's work area; resizing MUST respect min/max size hints; restoring from maximize MUST return to the previous geometry; dialogs/transients MUST be centered over their parent when opened.
+- **FR-WM-018 (MUST)** — Floating windows MUST support edge snapping: dragging a window to the left/right edge of the work area snaps it to that half; dragging to the top edge maximizes it; dragging a snapped/maximized window away restores its previous size; holding a modifier (default Shift during drag) MUST suppress snapping. Super+left-drag MUST move a window from anywhere; Super+right-drag MUST resize from anywhere.
+- **FR-WM-019 (MUST)** — Workspaces MUST be dynamic and shared across all outputs: workspaces form a contiguous numbered sequence `1..N` (display `name` is the decimal index; internal `id` is stable), with at least one workspace, exactly one trailing empty workspace (`N`), and every earlier workspace `1..N-1` containing at least one toplevel. A new trailing empty workspace MUST be appended whenever the last workspace receives a toplevel (opened or moved there). When a non-active workspace becomes empty and is not the trailing empty workspace, it MUST be removed. When the active workspace becomes empty and more than one workspace exists, it MUST be removed and focus MUST move to the nearest remaining workspace (prefer the next, otherwise previous). Remaining workspaces MUST be renumbered; clients receive `workspace_updated` (upsert, including name/active changes), `workspace_removed`, and resulting state events. Workspaces MUST be switchable via the IPC `activate_workspace` command and keyboard shortcuts (FR-WM-020); moving a toplevel to the next/previous workspace via shortcut MUST move it and follow with focus.
+- **FR-WM-020 (MUST)** — Default keybindings MUST be active without user configuration and MUST be overridable through the `[keybindings]` TOML table (FR-WM-023):
+  - `spawn_terminal` = `Super+Return` (launches `foxycat-terminal`)
+  - `spawn_files` = `Super+E` (launches `foxycat-files`)
+  - `cycle_next_window` = `Alt+Tab`, `cycle_prev_window` = `Alt+Shift+Tab` (MRU order among toplevels on the active workspace; restores minimized ones)
+  - `close_window` = `Alt+F4`
+  - `workspace_next` = `Super+Page_Down`, `workspace_prev` = `Super+Page_Up`
+  - `move_window_to_next_workspace` = `Super+Shift+Page_Down`, `move_window_to_prev_workspace` = `Super+Shift+Page_Up`
+  - `snap_left` = `Super+Left`, `snap_right` = `Super+Right`
+  - `toggle_maximize` = `Super+Up`, `restore_or_minimize` = `Super+Down`
+  Keybinding values are single chord strings (`Modifier[+Modifier...]+Key`, modifiers from `Super`, `Ctrl`, `Alt`, `Shift`, case-insensitive; at least one of `Super`/`Ctrl`/`Alt` is required; key names follow xkbcommon keysym names). An empty string disables the action. Unknown action names are warnings per `SPEC-CFG-001`; syntactically invalid chords or two actions bound to the same chord are validation errors (fallback to defaults per `SPEC-CFG-001`). Spawn failures MUST log a diagnostic without crashing.
 - **FR-WM-021 (MUST)** — The IPC server MUST implement `SPEC-COMMON-001` in both normal and greeter modes: snapshot plus workspace/output/toplevel/focus events consistent with compositor state, and v1 commands `activate_workspace`, `focus_toplevel` (also unminimizing/restoring as needed), and `close_toplevel`. IPC handling MUST NOT block rendering or input, and malformed/slow clients MUST be isolated per `SPEC-COMMON-001`. The greeter MUST be able to connect as a client named `foxycat-dm` to obtain output/primary metadata.
 - **FR-WM-022 (MUST)** — Fault isolation: a Wayland/XWayland client disconnecting, crashing, or violating protocol MUST NOT crash the compositor; its surfaces/toplevels MUST be removed and IPC events (`toplevel_removed`, `focus_changed`, etc.) emitted. Output removal, shell crash, and invalid IPC commands MUST likewise leave the compositor alive and consistent.
-- **FR-WM-023 (MUST)** — WM configuration MUST be loaded through `foxycat-config` as TOML (`wm.toml`) per `SPEC-CFG-001`, including at least `renderer`, `workspace_count`, `[input.keyboard]` (`layout`, `variant`, `options`), and `[outputs."<connector>"]` (`enabled`, `mode`, `position`, `scale`, `rotation`, `primary`). Missing keys use built-in defaults; invalid configuration follows `SPEC-CFG-001` fallback and diagnostics.
+- **FR-WM-023 (MUST)** — WM configuration MUST be loaded through `foxycat-config` as TOML (`wm.toml`) per `SPEC-CFG-001`, including at least `renderer`, `[input.keyboard]` (`layout`, `variant`, `options`), `[outputs."<connector>"]` (`enabled`, `mode`, `position`, `scale`, `rotation`, `primary`), and `[keybindings]` (FR-WM-020 actions). Missing keys use built-in defaults; unknown keys are warnings; invalid values (types, ranges, enums, duplicate primaries, invalid/conflicting chords) follow `SPEC-CFG-001` fallback and diagnostics.
 
 ### Non-functional requirements
 
@@ -99,7 +108,6 @@ greetd -> session command -> foxycat-wm (user session, udev/libseat backend)
 ```toml
 # /etc/foxycat/wm.toml or ~/.config/foxycat/wm.toml
 renderer = "auto"          # "auto" | "gl" | "pixman"
-workspace_count = 4        # integer, 1..10
 
 [input.keyboard]
 layout = "us"              # xkb layout; default from XKB_DEFAULT_LAYOUT or "us"
@@ -113,16 +121,25 @@ position = "0,0"           # optional; auto-placed if omitted
 scale = 1.0                # optional
 rotation = "normal"        # "normal" | "left" | "right" | "inverted"
 primary = true             # at most one output; default false
+
+[keybindings]
+# All entries optional; omitted actions keep their defaults. "" disables an action.
+spawn_terminal = "Super+Return"
+spawn_files = "Super+E"
+cycle_next_window = "Alt+Tab"
+close_window = "Alt+F4"
+workspace_next = "Super+Page_Down"
+snap_left = "Super+Left"
 ```
 
 - Output tables are keyed by connector name; unknown connector entries are ignored with a warning (the connector is absent).
-- `workspace_count` outside 1–10, duplicate primary outputs, or invalid enum strings are validation errors handled per `SPEC-CFG-001` (fallback to built-in defaults with diagnostics).
+- Invalid enum strings, duplicate primary outputs, invalid chords, or two actions bound to the same chord are validation errors handled per `SPEC-CFG-001` (fallback to built-in defaults with diagnostics). Unknown keybinding action names are warnings and skipped.
 
-### Window management model (proposed floating stacking)
+### Window management model (floating stacking)
 
 - **Stacking:** normal windows stack in focus/raise order; the focused window is topmost; dialogs/transients sit above their parents; fullscreen windows occupy their output above normal windows, with layer-shell surfaces ordered per protocol priority.
 - **Geometry:** initial placement uses a deterministic cascade from the top-left of the work area (offset per open window, wrapping) with dialog centering over the parent; maximize/snap respect the work area; state is tracked per toplevel so restore returns to the pre-maximize/pre-snap rectangle.
-- **Workspaces:** fixed numbered workspaces shared by all outputs; only active workspace toplevels are mapped; switching is instant; moved windows keep their geometry per workspace.
+- **Workspaces (dynamic):** contiguous numbered workspaces `1..N` shared by all outputs; invariant: `N >= 1`, workspace `N` is the single trailing empty workspace, earlier workspaces each hold at least one toplevel. Opening/moving a toplevel onto the last workspace appends a new trailing empty workspace; empty non-trailing/non-active workspaces are removed with renumbering; if the active workspace becomes empty and `N > 1`, it is removed and focus moves to the nearest remaining workspace (next preferred, else previous). New or renumbered workspaces are announced via `workspace_updated` (upsert); removed ones via `workspace_removed`. Only active workspace toplevels are mapped; moved windows keep their geometry per workspace.
 - **Focus:** click-to-focus; pointer buttons on unfocused windows focus them; keyboard focus follows the focused toplevel; layer-shell keyboard-interactive surfaces (lock, greeter, launcher) take focus according to their protocols.
 - **Alt+Tab:** MRU list of toplevels on the active workspace; pressing cycles while held and commits on release; minimized entries are included and restored on activation.
 
@@ -155,7 +172,7 @@ primary = true             # at most one output; default false
 | FR-WM-013 | Integration test with an X11 test client: map, focus, move/resize, workspace, decoration, close; DISPLAY environment check in shell/app; clipboard smoke test; missing-XWayland startup path |
 | FR-WM-014 | Security integration tests with a lock client: lock surfaces cover outputs, input goes only to lock surfaces, unlock only on request, output hotplug while locked, lock-client crash keeps session locked |
 | FR-WM-015, FR-WM-016, FR-WM-017, FR-WM-018 | Window-management integration tests on test/nested backend: focus/raise/activation, transient stacking, move/resize/button actions, maximize/restore geometry, work-area bounds, min/max size hints, cascade placement, edge snapping/restore, modifier behavior |
-| FR-WM-019, FR-WM-020 | Workspace and keybinding integration tests: switching, window retention, visibility, move-to-workspace, all default shortcuts, failed spawn diagnostic |
+| FR-WM-019, FR-WM-020 | Workspace and keybinding integration tests: dynamic invariants (trailing empty workspace, append/remove/renumber, active-empty transitions), event upserts, IPC switching, move-and-follow, MRU cycle, default and overridden keybindings, disabled actions, conflict/invalid chord diagnostics, failed spawn diagnostic |
 | FR-WM-021, FR-WM-022 | IPC end-to-end tests from `SPEC-COMMON-001` verification; client-crash/disconnect tests; invalid command tests; state/event consistency checks after faults |
 | FR-WM-023 | Config fixture tests for all WM keys, defaults, and invalid values/fallback diagnostics |
 | NFR-WM-001 | PSS measurement of `foxycat-wm` at idle on Reference Hardware B |
@@ -163,10 +180,12 @@ primary = true             # at most one output; default false
 
 ## Open questions
 
-- [ ] **Window management model:** Proposed default (and what this draft specifies): floating stacking with edge snapping and MRU Alt+Tab. Alternatives: tiling (layouts/master-stack) or a hybrid model. Choose one.
-- [ ] **Workspace model:** Proposed default: fixed numbered workspaces (default 4, configurable 1–10) shared across all outputs. Alternatives: dynamic workspaces created on demand, or a single desktop without workspaces.
-- [ ] **Decoration policy:** Proposed default: server-side decorations for clients supporting xdg-decoration and all XWayland windows; CSD-only Wayland clients keep their own decorations. Alternative: always add server-side decorations even for CSD clients, or honor client-side requests when offered.
-- [ ] **Keybinding customization:** Proposed default: fixed default shortcuts in v1 with user-configurable keybindings added later. Alternative: expose a `[keybindings]` TOML table in v1.
+Resolved by maintainer: window management model = floating stacking like macOS (overlapping windows, with edge snapping and Alt+Tab; no tiling); workspaces = dynamic; keybindings = customizable via `[keybindings]` in v1.
+
+- [ ] **Decoration policy:** What should happen for Wayland apps that draw their own decorations (client-side decorations, CSD)?
+  - **Proposed default (what this draft specifies):** advertise xdg-decoration with server-side preferred; apps supporting xdg-decoration get FoxyCat server-side decorations, XWayland always gets FoxyCat decorations, and CSD-only apps (no xdg-decoration support) keep their own titlebars (no double titlebars).
+  - Alternative 1: honor client-side decoration requests even when apps support xdg-decoration (some apps will keep their own titlebars, less visually uniform).
+  - Alternative 2: try to force server-side decorations even for CSD-only apps, which likely produces double titlebars and is not recommended.
 
 ## References
 
