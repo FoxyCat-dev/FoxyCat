@@ -1,7 +1,7 @@
 ---
 spec: SPEC-SYS-001
 title: FoxyCat Product Scope and Goals
-status: draft
+status: accepted
 area: SYS
 adrs: [ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009]
 supersedes: []
