@@ -1,7 +1,7 @@
 ---
 spec: SPEC-CFG-001
 title: Configuration Loading and Validation
-status: draft
+status: accepted
 area: CFG
 adrs: [ADR-0007]
 supersedes: []
@@ -39,7 +39,7 @@ This specification defines how FoxyCat components discover, load, merge, and val
 - **S6 — Invalid value:** The user sets a value with the wrong type (for example `height = "tall"`). The component reports a validation error, starts with built-in defaults for that component's configuration, and does not crash.
 - **S7 — Syntax error:** A file is not valid TOML. The component reports an error with the file path and line/column, and falls back to built-in defaults.
 - **S8 — Unreadable file:** A config file exists but cannot be read (for example a permissions problem). The component reports an error and falls back to built-in defaults.
-- **S9 — Greeter context:** `foxycat-dm` runs as the unprivileged greeter account. Administrators configure it through the system file `/etc/foxycat/dm.toml`; the greeter account's own user config directory is normally empty.
+- **S9 — Greeter context:** `foxycat-dm` runs as the unprivileged greeter account. Administrators configure it through the system file `/etc/foxycat/dm.toml`; the user configuration layer is not read for `foxycat-dm`.
 
 ## Requirements
 
@@ -50,10 +50,12 @@ This specification defines how FoxyCat components discover, load, merge, and val
   1. built-in defaults compiled into the component;
   2. the system file `/etc/foxycat/<component>.toml`;
   3. the user file `$XDG_CONFIG_HOME/foxycat/<component>.toml`, using `~/.config/foxycat/<component>.toml` when `XDG_CONFIG_HOME` is unset or empty.
-- **FR-CFG-003 (MUST)** — Layer precedence MUST be built-in defaults < system file < user file. TOML tables MUST be merged recursively across layers; scalar values and arrays in a higher layer MUST replace the entire lower-layer value. A table in one layer conflicting with a non-table value in another layer MUST be reported as a validation error at that key path.
+
+  Exception: `foxycat-dm` MUST load only built-in defaults and the system file `/etc/foxycat/dm.toml`; it MUST NOT read a user configuration layer, because the greeter runs as the greeter account before any user logs in.
+- **FR-CFG-003 (MUST)** — Layer precedence MUST be built-in defaults < system file < user file (for `foxycat-dm`: built-in defaults < system file). TOML tables MUST be merged recursively across layers; scalar values and arrays in a higher layer MUST replace the entire lower-layer value. A table in one layer conflicting with a non-table value in another layer MUST be reported as a validation error at that key path.
 - **FR-CFG-004 (MUST)** — A missing configuration file or missing `/etc/foxycat` directory MUST NOT be an error; that layer simply contributes nothing. A file that exists but cannot be opened or read MUST be reported as an error.
-- **FR-CFG-005 (MUST; policy pending confirmation)** — Unknown keys MUST be reported as warnings with the source file and full dotted key path, and MUST NOT be silently ignored. Unknown keys MUST be skipped so that one typo does not discard unrelated valid settings. (See Open questions for the alternative strict policy.)
-- **FR-CFG-006 (MUST; policy pending confirmation)** — Syntax errors (invalid TOML/UTF-8), read errors (FR-CFG-004), type errors, range/constraint errors, and merge conflicts MUST be reported as errors. On any such error, the component MUST NOT crash; it MUST continue with its built-in default configuration for that component and MUST emit the diagnostics. Graphically user-facing components SHOULD surface the diagnostic to the user (for example a shell notification/OSD; the greeter SHOULD show a non-blocking error banner), in addition to logging. (See Open questions for the fail-fast alternative.)
+- **FR-CFG-005 (MUST)** — Unknown keys MUST be reported as warnings with the source file and full dotted key path, and MUST NOT be silently ignored. Unknown keys MUST be skipped so that one typo does not discard unrelated valid settings.
+- **FR-CFG-006 (MUST)** — Syntax errors (invalid TOML/UTF-8), read errors (FR-CFG-004), type errors, range/constraint errors, and merge conflicts MUST be reported as errors. On any such error, the component MUST NOT crash; it MUST continue with its built-in default configuration for that component and MUST emit the diagnostics. Graphically user-facing components SHOULD surface the diagnostic to the user (for example a shell notification/OSD; the greeter SHOULD show a non-blocking error banner), in addition to logging.
 - **FR-CFG-007 (MUST)** — Every diagnostic MUST include: severity (`warning` or `error`), component identifier, source file path (except built-in defaults), dotted key path when applicable, a human-readable message, and line/column information for TOML syntax errors when the parser provides it. Key paths and line/column information MUST refer to the layer that introduced the problem, not the merged result. Diagnostics MUST be logged to stderr/journald by the component.
 - **FR-CFG-008 (MUST)** — Discovery, layer merging, diagnostic formatting, and generic TOML decoding MUST be provided by a shared crate (`foxycat-config`) in `foxycat-common`, used by every FoxyCat component. Each component MUST define a typed schema with explicit defaults and value constraints and MUST validate the merged result before use.
 - **FR-CFG-009 (SHOULD)** — Components that accept configuration from a command line SHOULD support `--config <path>`: when given, only that file is loaded instead of the system and user layers (built-in defaults still apply underneath), and the same merge/validation/diagnostics rules apply.
@@ -73,10 +75,10 @@ built-in defaults
   < $XDG_CONFIG_HOME/foxycat/<component>.toml   (default ~/.config/foxycat/...)
 ```
 
-- The greeter account's `$HOME`/`$XDG_CONFIG_HOME` is used when `foxycat-dm` runs as the greeter user; administrators are expected to use `/etc/foxycat/dm.toml`.
+- `foxycat-dm` uses only `built-in defaults < /etc/foxycat/dm.toml`; its user layer is never read (FR-CFG-002).
 - Built-in defaults are authoritative for keys omitted from all files; component specs define every default value.
 - `$XDG_CONFIG_HOME` is used only when set to a non-empty value, following the XDG Base Directory specification. Relative-path validation of the XDG variable itself is not required beyond the common convention of ignoring empty values.
-- Optional CLI override (`--config <path>`): replaces both file layers, still layered over built-in defaults, still validated.
+- Optional CLI override (`--config <path>`): replaces the file layers, still layered over built-in defaults, still validated.
 
 ### Merge semantics
 
@@ -102,7 +104,7 @@ error: foxycat-shell: /etc/foxycat/shell.toml:12:5: invalid TOML: expected `=`
 ```
 
 - Unknown keys are reported once per occurrence in the layer where they appear (not repeated for lower layers).
-- When validation fails under the default policy, diagnostics are logged and the component runs with built-in defaults; diagnostics produced while validating the discarded configuration are still reported.
+- When validation fails, diagnostics are logged and the component runs with built-in defaults; diagnostics produced while validating the discarded configuration are still reported.
 - Diagnostics MUST NOT contain unrelated keys or secret material; config is not expected to hold secrets, but diagnostics only quote the offending value when useful and bounded in size.
 
 ### Shared crate boundary (`foxycat-config`)
@@ -115,7 +117,7 @@ error: foxycat-shell: /etc/foxycat/shell.toml:12:5: invalid TOML: expected `=`
 
 | Requirement | How it is verified |
 | --- | --- |
-| FR-CFG-001, FR-CFG-002, FR-CFG-003, FR-CFG-004 | Unit tests with temporary directories covering all layers, missing files, read errors, deep merge, array/scalar replacement, and table-vs-scalar conflicts |
+| FR-CFG-001, FR-CFG-002, FR-CFG-003, FR-CFG-004 | Unit tests with temporary directories covering all layers, missing files, read errors, deep merge, array/scalar replacement, table-vs-scalar conflicts, and `foxycat-dm` ignoring any user layer |
 | FR-CFG-005 | Unit tests with fixture files containing unknown keys at top level and in nested tables; diagnostics include file and full key path |
 | FR-CFG-006 | Unit tests for syntax, UTF-8, type, range, and merge errors; component tests confirm fallback to built-in defaults and no crash; UI notification/banner smoke tests |
 | FR-CFG-007 | Snapshot tests for diagnostic formatting, including file path, key path, severity, and TOML line/column |
@@ -126,8 +128,7 @@ error: foxycat-shell: /etc/foxycat/shell.toml:12:5: invalid TOML: expected `=`
 
 ## Open questions
 
-- [ ] **Error policy:** Proposed default (specified in FR-CFG-005/FR-CFG-006): unknown keys are warnings and skipped; all other validation/syntax errors fall back to built-in defaults for the component with clear diagnostics (so the greeter/desktop never fails to start because of a typo). Alternatives: strict fail-fast on any error and/or treat unknown keys as errors. Confirm the proposed policy or pick an alternative.
-- [ ] **System config directory:** Proposed `/etc/foxycat/<component>.toml` for administrator overrides with built-in defaults compiled in (no `/usr/share/foxycat` vendor-defaults layer). Confirm this is acceptable for all target systemd+logind distributions.
+None. The error/fallback policy (FR-CFG-005, FR-CFG-006) and the configuration layer model including the `foxycat-dm` system-only exception (FR-CFG-002) are resolved; `/usr/share/foxycat` vendor defaults are not used.
 
 ## References
 
