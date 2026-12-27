@@ -1,7 +1,7 @@
 ---
 spec: SPEC-WM-001
 title: Wayland Compositor and Window Manager
-status: draft
+status: accepted
 area: WM
 adrs: [ADR-0002, ADR-0003, ADR-0005]
 supersedes: []
@@ -59,7 +59,7 @@ This specification defines `foxycat-wm`, FoxyCat's Wayland compositor and window
 - **FR-WM-008 (SHOULD)** — `foxycat-wm` SHOULD provide a nested (winit) or headless backend mode for development and automated tests, selected by command-line flags, while production sessions use the udev backend.
 - **FR-WM-009 (MUST)** — The compositor MUST implement at least these Wayland protocols: `wl_compositor`, `wl_subcompositor`, `wl_shm`, `wl_seat`, `wl_output`, `wl_data_device_manager`, `xdg_wm_base` (xdg-shell), `zxdg_decoration_manager_v1`, `xdg_activation_v1`, `xdg_output_v1`, `wlr_layer_shell_v1`, `ext_session_lock_v1`, `viewporter`, `wp_single_pixel_buffer_v1`, `wp_primary_selection_unstable_v1`, `zwp_idle_inhibit_manager_v1`, `zwp_pointer_constraints_v1`, and `zwp_relative_pointer_v1`. Additional protocols may be added without changing this requirement.
 - **FR-WM-010 (MUST)** — xdg-shell toplevel and popup handling MUST map/unmap surfaces, route and dismiss popups correctly (including outside-click grabs), honor client-requested fullscreen and maximized states, and keep popups positioned relative to their parents. Invalid or misbehaving clients MUST NOT crash the compositor.
-- **FR-WM-011 (MUST; decoration policy pending confirmation)** — The compositor MUST draw FoxyCat-specific server-side decorations (titlebar with title, and close/minimize/maximize controls using bundled FoxyCat icon assets and `foxycat-theme` tokens) for managed toplevels. `zxdg_decoration_manager_v1` MUST be advertised with server-side decorations as the compositor's preferred mode for clients that support it; XWayland windows MUST always receive server-side decorations. Clients that do not support xdg-decoration manage their own decorations.
+- **FR-WM-011 (MUST)** — The compositor MUST draw FoxyCat-specific server-side decorations (titlebar with title, and close/minimize/maximize controls using bundled FoxyCat icon assets and `foxycat-theme` tokens) for managed toplevels. `zxdg_decoration_manager_v1` MUST be advertised and the compositor MUST select server-side decoration mode for clients that use it; XWayland windows MUST always receive server-side decorations. Clients that do not use xdg-decoration manage their own decorations (keeping client-side decorations to avoid double titlebars).
 - **FR-WM-012 (MUST)** — Layer-shell handling MUST honor the protocol layers (background, bottom, top, overlay), anchors, margins, exclusive zones, and keyboard interactivity modes (`none`, `on-demand`, `exclusive`). The usable work area for maximized/snapped/tiled windows MUST exclude exclusive zones of panels/docks on each output. Non-interactive layer surfaces MUST NOT steal keyboard focus.
 - **FR-WM-013 (MUST)** — XWayland MUST be started during normal session startup when the XWayland binary is available, and X11 toplevels MUST be managed as first-class windows (focus, move/resize, maximize/minimize/close, workspaces, server-side decorations, task switching). The compositor MUST set `DISPLAY` for child processes and integrate X11 clipboard/selection with the Wayland data device. If XWayland is unavailable, the session MUST continue without X11 support and log a diagnostic.
 - **FR-WM-014 (MUST)** — The compositor MUST implement the `ext_session_lock_v1` server protocol securely: while locked, lock surfaces MUST cover every output and no other client content (including other lock/blank surfaces) may be shown, input MUST go only to lock surfaces, output changes must maintain coverage, and the compositor MUST NOT unlock unless the lock client requests unlock. If the lock client disconnects unexpectedly, the session MUST remain locked (no automatic unlock or exposure of locked content).
@@ -146,7 +146,7 @@ snap_left = "Super+Left"
 ### Decorations
 
 - Titlebar shows the window title (localized client title), close/minimize/maximize buttons using the bundled FoxyCat icon set and `foxycat-theme` tokens (radii, colors, typography, spacing). Decorations are drawn by the compositor; hit-testing handles buttons, titlebar drag, double-click, and resize borders.
-- XWayland windows receive the same server-side decorations; CSD-only Wayland clients keep their own decorations (unless the decoration policy open question changes to enforcing/altering this).
+- XWayland windows receive the same server-side decorations. Wayland clients that use `zxdg_decoration_manager_v1` are answered with server-side mode; clients that do not use xdg-decoration (CSD-only) keep their own decorations to avoid double titlebars.
 
 ### What lives where
 
@@ -167,7 +167,7 @@ snap_left = "Super+Left"
 | FR-WM-006, FR-WM-007 | Session integration tests: normal start spawns shell/XWayland; shell kill triggers restart after backoff; SIGTERM clean exit; greeter mode spawns `foxycat-dm greeter`, lacks shell/XWayland, propagates exit status 0/non-zero |
 | FR-WM-009 | Protocol compliance tests with wayland client fixtures for each listed protocol; review of protocol globals |
 | FR-WM-010 | xdg-shell integration tests: map/unmap, popup positioning/grabs/outside dismissal, fullscreen/maximize states, malformed client requests |
-| FR-WM-011 | Decoration rendering tests/snapshots (theme token usage, title, buttons), xdg-decoration negotiation tests, XWayland decoration check, CSD-only client test |
+| FR-WM-011 | Decoration rendering tests/snapshots (theme token usage, title, buttons); xdg-decoration negotiation tests (clients using xdg-decoration get server-side mode); XWayland decoration check; CSD-only client test (keeps its own decorations) |
 | FR-WM-012 | Layer-shell tests: layer ordering, anchors/margins, exclusive-zone work area calculation, keyboard interactivity/focus rules, panel/background surfaces |
 | FR-WM-013 | Integration test with an X11 test client: map, focus, move/resize, workspace, decoration, close; DISPLAY environment check in shell/app; clipboard smoke test; missing-XWayland startup path |
 | FR-WM-014 | Security integration tests with a lock client: lock surfaces cover outputs, input goes only to lock surfaces, unlock only on request, output hotplug while locked, lock-client crash keeps session locked |
@@ -180,12 +180,7 @@ snap_left = "Super+Left"
 
 ## Open questions
 
-Resolved by maintainer: window management model = floating stacking like macOS (overlapping windows, with edge snapping and Alt+Tab; no tiling); workspaces = dynamic; keybindings = customizable via `[keybindings]` in v1.
-
-- [ ] **Decoration policy:** What should happen for Wayland apps that draw their own decorations (client-side decorations, CSD)?
-  - **Proposed default (what this draft specifies):** advertise xdg-decoration with server-side preferred; apps supporting xdg-decoration get FoxyCat server-side decorations, XWayland always gets FoxyCat decorations, and CSD-only apps (no xdg-decoration support) keep their own titlebars (no double titlebars).
-  - Alternative 1: honor client-side decoration requests even when apps support xdg-decoration (some apps will keep their own titlebars, less visually uniform).
-  - Alternative 2: try to force server-side decorations even for CSD-only apps, which likely produces double titlebars and is not recommended.
+None. Window management model (floating stacking like macOS with edge snapping and Alt+Tab), dynamic workspaces, configurable keybindings via `[keybindings]`, and decoration policy option A (server-side decorations for xdg-decoration clients and XWayland; CSD-only clients keep their own decorations) are resolved by FR-WM-011, FR-WM-017–FR-WM-020.
 
 ## References
 
