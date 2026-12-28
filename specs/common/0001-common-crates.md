@@ -12,7 +12,7 @@ superseded_by: []
 
 ## Summary
 
-This specification defines the `foxycat-common` repository: the shared Rust workspace containing `foxycat-config` (implementing `SPEC-CFG-001`), `foxycat-theme` (theme tokens and the default theme), `foxycat-ipc` (WM↔shell IPC protocol and codec), and `foxycat-ui` (iced + Wayland layer-shell/session-lock integration and theme-aware styling). It is the contract that `foxycat-wm`, `foxycat-shell`, `foxycat-dm`, and the apps build on.
+This specification defines the `foxycat-common` repository: the shared Rust workspace containing `foxycat-config` (implementing `SPEC-CFG-001`), `foxycat-theme` (theme tokens and the default theme), `foxycat-ipc` (WM↔shell IPC protocol and codec), and `foxycat-ui` (iced + Wayland layer-shell/session-lock integration, theme-aware styling, and shared UI component builders). It is the contract that `foxycat-wm`, `foxycat-shell`, `foxycat-dm`, and the apps build on.
 
 ## Motivation and goals
 
@@ -25,7 +25,7 @@ This specification defines the `foxycat-common` repository: the shared Rust work
 
 - The final theme system, theme file format, theme editor, and downloadable themes (deferred; only tokens and a built-in default theme are in scope).
 - Full per-component configuration schemas (`WM`, `SHELL`, `DM`, and app specs define them; `SPEC-CFG-001` defines loading/validation).
-- A complete shared widget library. `foxycat-ui` starts with theme-aware styling helpers/primitives; shared widgets are added incrementally as component specs need them.
+- A complete general-purpose widget library covering every possible control. `foxycat-ui` provides shared theme-aware primitives and common components incrementally; specialized app views (virtualized file canvas, terminal cell grid, panel chrome, screenshot overlays) remain component-local.
 - Remote, cross-user, or network IPC. The IPC socket is session-local and accessible only to the same user.
 - The full WM↔shell message catalog beyond the initial v1 messages in this spec; later specs may add messages following the versioning rules.
 - Icon asset design and icon theme specification (see Open questions).
@@ -39,6 +39,7 @@ This specification defines the `foxycat-common` repository: the shared Rust work
 - **S5 — Multi-output greeter:** The greeter creates an interactive layer-shell surface on the named primary output and background-only layer-shell surfaces on every other output via `foxycat-ui`.
 - **S6 — Software rendering:** An iced-based component built with the tiny-skia renderer starts and renders without GPU acceleration.
 - **S7 — Theme tokens:** A first-party UI uses theme tokens/helpers; changing the `Theme` value changes rendered colors/radii without touching component code.
+- **S8 — Shared UI components:** The greeter and desktop shell build cards, action buttons, text inputs/form fields, status banners, headings, and icon+label menu rows from `foxycat-ui::components`, keeping visual states and interaction styling consistent across components and changing with the supplied `Theme` value.
 
 ## Requirements
 
@@ -73,6 +74,8 @@ This specification defines the `foxycat-common` repository: the shared Rust work
 - **FR-COMMON-021 (MUST)** — Before `foxycat-dm` or `foxycat-shell` relies on `foxycat-ui`'s layer-shell/session-lock integration for implementation, a spike MUST validate the chosen approach against the capability list in FR-COMMON-015/016/017, multiple surfaces/outputs, popups/menus where required, and both renderer paths. The outcome MUST be recorded in an ADR (accepting the integration crate or recording a replacement approach).
 - **FR-COMMON-022 (MUST)** — `foxycat-common` MUST bundle a minimal FoxyCat-owned symbolic icon set (MIT-licensed, shipped in the workspace) covering every FoxyCat UI icon token, and `foxycat-ui` MUST render icon tokens from this bundled set by default so FoxyCat UI does not depend on an installed Freedesktop icon theme. Application icons and system tray icons are outside this set and come from the system icon theme or the application.
 - **FR-COMMON-023 (MUST)** — During initial development, other FoxyCat repositories MUST consume the `foxycat-common` crates via pinned git revisions or tags (exact `rev` or `tag`) rather than floating branch references. Publishing to crates.io is deferred: no FoxyCat crate is published to crates.io until that decision is revisited.
+- **FR-COMMON-024 (MUST)** — `foxycat-ui` MUST expose a reusable `components` module of theme-aware iced widget builders for common FoxyCat UI patterns, covering at least: primary/secondary/toggle action buttons, icon+label menu/list rows, themed text inputs and labeled form fields with inline errors, borderless cards/dialog surface containers, tinted status banners, and section headings. Every builder MUST accept the `Theme` value as data and derive colors, radii, spacing, and typography from those tokens without compile-time globals; icon-bearing component APIs MUST accept image handles or theme icon tokens and MUST NOT use text glyphs as icons.
+- **FR-COMMON-025 (SHOULD)** — FoxyCat components SHOULD use `foxycat-ui::components` for these common patterns instead of duplicating local implementations, especially across `foxycat-dm` and `foxycat-shell`. Specialized app views (panel chrome, virtualized file canvas, terminal cell grid, screenshot overlays) MAY stay component-local while still using theme-aware style primitives.
 
 ### Non-functional requirements
 
@@ -89,7 +92,7 @@ foxycat-common/
     foxycat-config/   # implements SPEC-CFG-001; no GUI/Wayland dependencies
     foxycat-theme/    # token types + default theme; no GUI dependency
     foxycat-ipc/      # message types, framing codec, transport helpers; no GUI dependency
-    foxycat-ui/       # iced + layer-shell/session-lock + theme styling + output metadata
+    foxycat-ui/       # iced + layer-shell/session-lock + theme styling/components + output metadata
 ```
 
 Underlying integration crates (for example `iced_exwlshell`) are dependencies of `foxycat-ui` only and are not part of FoxyCat's public API for other repositories.
@@ -154,7 +157,25 @@ Message examples:
   - wgpu and tiny-skia renderers; startup with software rendering.
 - If the candidate fails required capabilities, implement a thin FoxyCat integration layer over iced's renderer/event loop or revisit the toolkit with a new ADR; the isolation requirement (FR-COMMON-018) keeps the blast radius limited to `foxycat-ui`.
 - `foxycat-ui` exposes output metadata/targeting and accepts the primary output identifier (supplied by `foxycat-wm` greeter mode as defined in the `WM`/`DM` specs) so the greeter can build the FR-DM-020 surface layout.
-- Shared style helpers map `Theme` tokens to iced styles; component specs may add shared widgets to `foxycat-ui` as needed.
+- Shared style helpers map `Theme` tokens to iced styles; shared UI components (`foxycat-ui::components`) build on those helpers for common controls and layouts used by the greeter, shell, and apps.
+
+### Shared UI components (`foxycat-ui::components`)
+
+The initial shared component inventory is intentionally focused on common FoxyCat UI building blocks rather than app-specific views:
+
+| Component builder | Purpose |
+| --- | --- |
+| Action buttons | Primary, secondary, and toggle/selected buttons with borderless state fills, token typography, compact radius, and caller-supplied label/message; returns a configurable iced button |
+| Icon/label row | Full-width flat menu/list row with an image-handle icon, label, optional secondary line, selected state, and message |
+| Text input / form field | Theme-styled inset line edit plus a labeled field wrapper with optional inline error text |
+| Card / dialog surface | Borderless rounded surface container with token padding/background for cards and centered dialogs |
+| Banner | Tinted flat status/error/notice container with semantic token color |
+| Section heading | Theme-colored section title helper |
+
+- Builders return standard iced widgets/elements using the default FoxyCat `Theme`/renderer so callers can configure width/height/id/callbacks without wrapper types.
+- Icon-bearing builders take `iced::widget::image::Handle` (usually from theme icon tokens or component assets), following the cross-project rule that icon controls use image assets rather than text glyphs.
+- Components pass `Theme` values explicitly as data so theme switching keeps working (FR-COMMON-006).
+- App-specific presentation remains outside the shared inventory: panel chrome, virtualized content canvases, terminal cell rendering, and portal screenshot overlay/selection geometry stay component-local.
 
 ### Crate versioning and consumption
 
@@ -183,6 +204,8 @@ Message examples:
 | FR-COMMON-021 | Spike report and merged ADR recording the chosen integration approach before dependent component implementation |
 | FR-COMMON-022 | Asset check: every FoxyCat UI icon token resolves to a bundled MIT-licensed icon asset; UI test renders all icon tokens with no system icon theme installed |
 | FR-COMMON-023 | CI/dependency audit of FoxyCat repositories confirms `foxycat-common` git dependencies are pinned to exact rev/tag and no crates.io publication exists while deferred |
+| FR-COMMON-024 | Component tests build every shared builder with the default and an alternate theme, verifying token-driven styles/radii/spacing and image-handle icon inputs; compile/tests cover tiny-skia-only and default renderer features |
+| FR-COMMON-025 | Review of `foxycat-dm`/`foxycat-shell` showing shared components used for common cards/buttons/fields/banners/rows/headings, with nested visual smoke tests |
 | NFR-COMMON-001 | License/dependency audit in CI; review of dependency footprint |
 | NFR-COMMON-002 | Benchmark on Reference Hardware B: snapshot size for the typical state and local request/response latency distribution |
 
