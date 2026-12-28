@@ -34,7 +34,7 @@ Core:
 
 Apps:
 
-- `foxycat-terminal` (not started)
+- `foxycat-terminal` — terminal emulator built on `alacritty_terminal` with tabs, split panes, IME/UTF-8 input, selection/clipboard, mouse reporting, configurable keybindings, and en/ja UI (v1 implemented; manual hardware/IME checks remain)
 - `foxycat-files` (not started)
 
 ## License
