@@ -2,7 +2,7 @@
 
 FoxyCat is a lightweight, design-conscious Wayland desktop environment for Linux, implemented primarily in Rust.
 
-> **Status:** specification phase. Nothing is implemented yet; implementation starts only after the relevant specification has been accepted.
+> **Status:** implementation in progress. Specifications are accepted first; components are built in separate repositories as work starts.
 
 ## Goals
 
@@ -21,21 +21,21 @@ FoxyCat is a lightweight, design-conscious Wayland desktop environment for Linux
 | [docs/adr/](docs/adr/) | Architecture Decision Records |
 | [specs/](specs/) | Product and component specifications |
 
-## Planned repositories (GitHub org `foxycat-dev`)
+## Repositories (GitHub org `foxycat-dev`)
 
 Core:
 
 - `foxycat` — this meta repository: specs, ADRs, packaging and integration
-- `foxycat-wm` — Wayland compositor and window manager (Smithay)
-- `foxycat-shell` — panel, launcher, notifications, OSD, lock UI, settings UI
-- `foxycat-dm` — display manager greeter for greetd
-- `foxycat-common` — shared config, IPC, theme tokens, and UI integration crates
-- `foxycat-portal` — FoxyCat's own xdg-desktop-portal backend (delivered after the base session)
+- `foxycat-common` — shared config, theme tokens/icons, IPC, and iced/tiny-skia UI integration (implemented)
+- `foxycat-wm` — Wayland compositor and window manager on Smithay, including nested/headless modes, XWayland, screencopy, and cursor-shape support (implemented)
+- `foxycat-portal` — FoxyCat's own xdg-desktop-portal backend with FileChooser, Access, Screenshot, Settings, OpenURI, Notification, packaging, and D-Bus activation (v1 implemented; manual seat/hardware checks remain)
+- `foxycat-shell` — panel, launcher, notifications, OSD, lock UI, settings UI (not started)
+- `foxycat-dm` — display manager greeter for greetd (not started)
 
 Apps:
 
-- `foxycat-terminal`
-- `foxycat-files`
+- `foxycat-terminal` (not started)
+- `foxycat-files` (not started)
 
 ## License
 
