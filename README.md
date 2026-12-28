@@ -29,7 +29,7 @@ Core:
 - `foxycat-common` — shared config, theme tokens/icons, IPC, and iced/tiny-skia UI integration (implemented)
 - `foxycat-wm` — Wayland compositor and window manager on Smithay, including nested/headless modes, XWayland, screencopy, and cursor-shape support (implemented)
 - `foxycat-portal` — FoxyCat's own xdg-desktop-portal backend with FileChooser, Access, Screenshot, Settings, OpenURI, Notification, packaging, and D-Bus activation (v1 implemented; manual seat/hardware checks remain)
-- `foxycat-shell` — panel, launcher, notifications, OSD, lock UI, settings UI (not started)
+- `foxycat-shell` — desktop shell foundation implemented: `shell.toml`, localized layer-shell background/panel, WM IPC client with reconnect, XDG launcher search/launch, and single-instance `org.foxycat.Shell1` control/CLI (notifications, lock/PAM, session/power actions, and settings UI remain)
 - `foxycat-dm` — display manager greeter for greetd with session/account discovery, greetd IPC, localized iced login UI, logind power actions and packaging (v1 implemented; manual PAM/seat and hardware checks remain)
 
 Apps:
