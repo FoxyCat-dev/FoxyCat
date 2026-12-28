@@ -25,7 +25,7 @@ This specification defines `foxycat-portal`, FoxyCat's own `xdg-desktop-portal` 
 
 - Reimplementing `xdg-desktop-portal` itself (the frontend) or its public `org.freedesktop.portal.*` D-Bus API.
 - ScreenCast, RemoteDesktop, InputCapture, and GlobalShortcuts portals in v1 (they need PipeWire and compositor screencast/input-capture protocol support; planned for a later phase).
-- Inhibit, AppChooser, DynamicLauncher, Email, Wallpaper, and other optional interfaces in v1 (deferred; Screenshot and Notification are in v1 scope).
+- Inhibit, DynamicLauncher, Email, Wallpaper, and other optional interfaces in v1 (deferred; Screenshot, Notification, and a minimal AppChooser compatibility backend for OpenURI routing are in v1 scope).
 - Running as root or privileged helpers.
 - Using Qt or GTK backends or libraries.
 - A GUI settings editor for portal options (TOML only).
@@ -47,13 +47,13 @@ This specification defines `foxycat-portal`, FoxyCat's own `xdg-desktop-portal` 
 
 ### Functional requirements
 
-- **FR-PORTAL-001 (MUST)** — Backend service and packaging: `foxycat-portal` MUST own D-Bus name `org.freedesktop.impl.portal.desktop.foxycat` and expose its backend interfaces at object path `/org/freedesktop/portal/desktop` (FileChooser, OpenURI, Settings, Access, Screenshot, Notification). It MUST be D-Bus-activatable (systemd user service with matching `BusName`), run as the unprivileged session user, and its packaging MUST install the xdg-desktop-portal descriptor (`foxycat.portal`, `DBusName=org.freedesktop.impl.portal.desktop.foxycat`, matching `Interfaces=...`, `UseIn=foxycat;`) and `foxycat-portals.conf` selecting `foxycat` as the preferred backend (with `XDG_CURRENT_DESKTOP=FoxyCat`).
+- **FR-PORTAL-001 (MUST)** — Backend service and packaging: `foxycat-portal` MUST own D-Bus name `org.freedesktop.impl.portal.desktop.foxycat` and expose its backend interfaces at object path `/org/freedesktop/portal/desktop` (FileChooser, OpenURI, Settings, Access, Screenshot, Notification, and the minimal AppChooser compatibility interface from FR-PORTAL-007). It MUST be D-Bus-activatable (systemd user service with matching `BusName`), run as the unprivileged session user, and its packaging MUST install the xdg-desktop-portal descriptor (`foxycat.portal`, `DBusName=org.freedesktop.impl.portal.desktop.foxycat`, matching `Interfaces=...`, `UseIn=foxycat;`) and `foxycat-portals.conf` selecting `foxycat` as the preferred backend (with `XDG_CURRENT_DESKTOP=FoxyCat`).
 - **FR-PORTAL-002 (MUST)** — Backend framework: for every supported interface, `foxycat-portal` MUST implement the corresponding `org.freedesktop.impl.portal.*` interface methods, signatures, property/version expectations, response codes (0 success, 1 cancelled, 2 error as defined by xdg-desktop-portal), and results dictionaries defined by the installed xdg-desktop-portal version. Requests MUST be handled asynchronously so concurrent calls are supported; malformed/unknown options or unsupported interface versions MUST return a portal error response and MUST NOT crash or block other requests.
 - **FR-PORTAL-003 (MUST)** — UI hosting and lifecycle: UI elements (FileChooser Open/Save, Access dialogs, Screenshot selection overlays) MUST use iced + `foxycat-common` (`foxycat-ui` with layer-shell/overlay support, `foxycat-theme`, bundled icons). Dialog windows (FileChooser, Access) are normal Wayland xdg-shell toplevels requesting server-side decorations via xdg-decoration (`SPEC-WM-001` FR-WM-011) with `app_id = "foxycat-portal"`; Screenshot overlay surfaces use layer-shell overlay surfaces. Multiple requests/dialogs MUST be able to be active at the same time, each resolving its own request. If the Wayland session/display is unavailable or a window/surface cannot be created, UI-dependent requests MUST return the portal error response (2) with diagnostics; Settings, OpenURI, and Notification (when the notification service is available) MUST remain functional without a display.
 - **FR-PORTAL-004 (MUST)** — FileChooser backend: `foxycat-portal` MUST implement the FileChooser backend interface for `OpenFile` and `SaveFile` per the xdg-desktop-portal backend specification, handling the standard options including `handle_token` (echoed per spec), `multiple` (OpenFile), `filters`, `current_folder` (optional), `current_name` (SaveFile/suggested name), and `modal` (best effort). Successful OpenFile MUST return selected files as `uris` (`file://` URIs, percent-encoded); SaveFile MUST return the chosen target URI in `uris` without creating or writing the file; cancellation MUST return response 1 with no `uris`.
 - **FR-PORTAL-005 (MUST)** — FileChooser UI: the chooser MUST provide a FoxyCat-styled window with sidebar places (Home and XDG user directories; Trash is excluded from file selection and saving), breadcrumb/editable location (Ctrl+L), list view of folders/files with async directory loading, hidden-file toggle (Ctrl+H, initialized from config), filename entry on SaveFile prefilled from `current_name` (default `Untitled` or localizable equivalent), filter selector built from the `filters` option (with an "All files" option), multiple selection when `multiple=true`, replace confirmation if a SaveFile target already exists, and keyboard navigation (Enter confirm, Escape cancel, arrows/Home/End, Tab focus). The last confirmed directory MUST be remembered in the user's state file and used as the default start location when `current_folder` is not supplied. Listing/permission/deleted-file errors MUST show clear messages without crashing or losing the dialog.
 - **FR-PORTAL-006 (MUST)** — FileChooser correctness and security: returned paths MUST be converted to properly percent-encoded `file://` URIs; only paths explicitly selected or entered by the user may be returned. Invalid or unusable `current_folder`/`current_name`/filter options MUST be handled gracefully (ignore bad filter entries, fall back to the remembered/home directory) without crashing. SaveFile MUST NOT create/modify files on disk itself; the chooser MUST NOT read file contents or follow symlinked directories into cycles during listing; no shell or command interpolation is involved.
-- **FR-PORTAL-007 (MUST)** — OpenURI backend: `foxycat-portal` MUST implement the OpenURI backend interface's `OpenURI` method. Supported URI schemes are `http`, `https`, `mailto`, and `file` (local files opened with the default application); requests launch through XDG default-application association/handler lookup (for example `xdg-open` or equivalent XDG MIME/desktop lookup) without shell interpolation, asynchronously. Success returns response 0; unsupported schemes, malformed URIs, missing handlers, or launch failures return response 2 with a diagnostic and never crash the service.
+- **FR-PORTAL-007 (MUST)** — OpenURI backend: `foxycat-portal` MUST implement the OpenURI backend interface's `OpenURI` method. Supported URI schemes are `http`, `https`, `mailto`, and `file` (local files opened with the default application); requests launch through XDG default-application association/handler lookup (for example `xdg-open` or equivalent XDG MIME/desktop lookup) without shell interpolation, asynchronously. Success returns response 0; unsupported schemes, malformed URIs, missing handlers, or launch failures return response 2 with a diagnostic and never crash the service. To keep public OpenURI routed to FoxyCat on xdg-desktop-portal frontends that resolve OpenURI through their AppChooser backend, `foxycat-portal` MUST also expose a minimal `org.freedesktop.impl.portal.AppChooser` backend: `ChooseApplication` validates its handle/app id/choices/options, selects the offered application matching `last_choice` when present or otherwise the first valid offered application, and returns response 0 with `choice` (and `activation_token` when supplied) in results, or response 1 when no valid choices are offered; `UpdateChoices` is accepted without error. This compatibility backend needs no display and returns response 2 for invalid inputs.
 - **FR-PORTAL-008 (MUST)** — Settings backend: `foxycat-portal` MUST implement the read-only Settings backend interface (`Read`, `ReadAll`, and the interface's version property) for the `org.freedesktop.appearance` namespace:
   - `color-scheme` = `1` (prefer dark; FoxyCat's default theme is dark);
   - `accent-color` = the default theme's `primary` color converted to the spec's `(ddd)` RGB/double tuple (fluorescent orange) — and optionally `secondary` under a FoxyCat namespace (`org.foxycat.theme`) if added;
@@ -88,6 +88,7 @@ foxycat-portal (D-Bus activatable user service; bus name
                 org.freedesktop.impl.portal.desktop.foxycat)
   ├── FileChooser  ── iced file chooser window(s) (foxycat-ui/theme/icons)
   ├── OpenURI      ── XDG default-handler launch (no shell)
+  ├── AppChooser   ── minimal compatibility backend for frontend OpenURI routing
   ├── Settings     ── read-only org.freedesktop.appearance values from theme tokens
   ├── Access       ── iced confirmation dialog(s)
   ├── Screenshot   ── layer-shell overlay + zwlr_screencopy capture + PNG save
@@ -95,13 +96,13 @@ foxycat-portal (D-Bus activatable user service; bus name
   └── Config/state ── portal.toml (foxycat-config), state.toml (XDG_STATE_HOME)
 ```
 
-- Backend interface names implemented in v1: `org.freedesktop.impl.portal.FileChooser`, `org.freedesktop.impl.portal.OpenURI`, `org.freedesktop.impl.portal.Settings`, `org.freedesktop.impl.portal.Access`, `org.freedesktop.impl.portal.Screenshot`, `org.freedesktop.impl.portal.Notification`.
+- Backend interface names implemented in v1: `org.freedesktop.impl.portal.FileChooser`, `org.freedesktop.impl.portal.OpenURI`, `org.freedesktop.impl.portal.AppChooser` (minimal compatibility, FR-PORTAL-007), `org.freedesktop.impl.portal.Settings`, `org.freedesktop.impl.portal.Access`, `org.freedesktop.impl.portal.Screenshot`, `org.freedesktop.impl.portal.Notification`.
 - Portal descriptor installed by packaging (illustrative):
   ```ini
   # /usr/share/xdg-desktop-portal/portals/foxycat.portal
   [portal]
   DBusName=org.freedesktop.impl.portal.desktop.foxycat
-  Interfaces=org.freedesktop.impl.portal.FileChooser;org.freedesktop.impl.portal.OpenURI;org.freedesktop.impl.portal.Settings;org.freedesktop.impl.portal.Access;org.freedesktop.impl.portal.Screenshot;org.freedesktop.impl.portal.Notification;
+  Interfaces=org.freedesktop.impl.portal.FileChooser;org.freedesktop.impl.portal.OpenURI;org.freedesktop.impl.portal.AppChooser;org.freedesktop.impl.portal.Settings;org.freedesktop.impl.portal.Access;org.freedesktop.impl.portal.Screenshot;org.freedesktop.impl.portal.Notification;
   UseIn=foxycat;
   ```
   plus `foxycat-portals.conf` with `[preferred] default=foxycat` (exact paths follow xdg-desktop-portal documentation). The session sets `XDG_CURRENT_DESKTOP=FoxyCat` (`SPEC-SYS-001` FR-SYS-003).
@@ -168,7 +169,7 @@ last_file_chooser_dir = "/home/alice/Documents"
 ### Future portal interfaces
 
 - **ScreenCast / RemoteDesktop / InputCapture:** require PipeWire, compositor screencast/input-capture protocols, and parent-window/PipeWire stream handling; deferred to a later phase (with corresponding `SPEC-WM` amendments).
-- **Inhibit, AppChooser, DynamicLauncher, GlobalShortcuts:** optional; deferred for now (AppChooser/Inhibit are candidates for a later spec update).
+- **Inhibit, full AppChooser UI, DynamicLauncher, GlobalShortcuts:** optional; deferred for now (Inhibit and a full application-selection AppChooser dialog are candidates for a later spec update).
 
 ## Verification
 
@@ -179,7 +180,7 @@ last_file_chooser_dir = "/home/alice/Documents"
 | FR-PORTAL-003 | UI/display tests: dialogs are app_id `foxycat-portal` toplevels with SSD negotiation; concurrent dialogs; no-Wayland error responses; OpenURI/Settings still work without display |
 | FR-PORTAL-004, FR-PORTAL-006 | FileChooser method tests: options (`multiple`, `filters`, `current_folder`, `current_name`, `handle_token`, `modal`), success/cancel/error response codes and `uris`, percent-encoding, invalid options graceful fallback, SaveFile writes nothing, symlink/loop safety |
 | FR-PORTAL-005 | FileChooser UI tests: sidebar places, breadcrumb/path entry, hidden toggle, async large-dir listing, filters dropdown and matching, Save filename entry/replace confirmation, multiple selection, keyboard flow, state remembering, error states |
-| FR-PORTAL-007 | OpenURI tests with controlled default-handler environment: supported schemes launch via handler without shell interpolation, unsupported/malformed/missing-handler return error 2, async/no crash |
+| FR-PORTAL-007 | OpenURI tests with controlled default-handler environment: supported schemes launch via handler without shell interpolation, unsupported/malformed/missing-handler return error 2, async/no crash; AppChooser validation/selection tests and real `xdg-desktop-portal` routing through the AppChooser compatibility backend |
 | FR-PORTAL-008 | Settings tests: Read/ReadAll for appearance keys and values derived from theme tokens, unknown namespace/key errors, version property consistency |
 | FR-PORTAL-009 | AccessDialog tests: title/description/button labels and defaults, response mapping, Escape deny/cancel, long-text scroll, concurrent dialogs, keyboard operation |
 | FR-PORTAL-010 | Locale tests (`en`, `ja`, `ja_JP.UTF-8`, `C`): UI strings, dates/sizes, verbatim app-provided strings and file names |
@@ -194,7 +195,7 @@ last_file_chooser_dir = "/home/alice/Documents"
 
 ## Open questions
 
-None. v1 interface set resolved by maintainer: FileChooser, OpenURI, Settings, Access, **Screenshot**, and **Notification**. Inhibit, AppChooser, DynamicLauncher, GlobalShortcuts, and ScreenCast/RemoteDesktop/InputCapture are deferred to later phases.
+None. v1 interface set resolved by maintainer: FileChooser, OpenURI, Settings, Access, **Screenshot**, and **Notification**, plus the minimal AppChooser compatibility backend required for OpenURI routing on current xdg-desktop-portal frontends. Inhibit, a full AppChooser dialog, DynamicLauncher, GlobalShortcuts, and ScreenCast/RemoteDesktop/InputCapture are deferred to later phases.
 
 ## References
 
