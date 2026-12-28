@@ -18,6 +18,7 @@ FoxyCat is a lightweight, design-conscious Wayland desktop environment for Linux
 | --- | --- |
 | [docs/architecture.md](docs/architecture.md) | System overview, components, and planned repositories |
 | [docs/development-process.md](docs/development-process.md) | Spec-driven workflow, review, and traceability rules |
+| [packaging/README.md](packaging/README.md) | Package/file ownership, runtime dependencies, install layout, and session startup flow |
 | [docs/adr/](docs/adr/) | Architecture Decision Records |
 | [specs/](specs/) | Product and component specifications |
 
