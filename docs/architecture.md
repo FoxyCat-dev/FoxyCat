@@ -73,6 +73,11 @@ FoxyCat uses existing Linux components instead of reimplementing them:
 
 FoxyCat's own GUI components use iced and do not link Qt or GTK.
 
+## UI conventions
+
+- **Icons are image assets, not text:** icon-style controls (navigation arrows, add/close/minimize/maximize, view/sort toggles, power/session icons, and similar) MUST render from bundled theme icon tokens or component image assets (PNG/SVG handles), never Unicode/ASCII characters or text glyphs standing in for icons. Use text only for actual labels, values, and punctuation.
+- New icons are added as antialiased monochrome image assets and checked at their rendered size; prefer theme tokens/bundled icon references where the semantic icon belongs to `foxycat-theme`, otherwise keep a component-local asset such as `assets/plus.png`.
+
 ## Compatibility and performance scope
 
 - Target: any Linux distribution providing systemd, logind, and a working Wayland/DRM stack. Arch Linux is the primary development and testing distribution, but no Arch-specific assumptions are allowed in base components.

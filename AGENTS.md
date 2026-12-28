@@ -21,6 +21,7 @@ Guidance for AI coding agents working in the FoxyCat repositories.
 - Do not introduce Qt or GTK dependencies. Keep the dependency footprint deliberate for low-memory hardware; use permissive licenses only.
 - Tests should reference requirement IDs in comments (`REQ: FR-WM-...`, `REQ: FR-COMMON-...`) where applicable.
 - Default UI theme direction: dark base, fluorescent orange primary, fluorescent blue secondary, bundled minimal symbolic icon set.
+- Icon-style controls (navigation arrows, add/close/minimize/maximize, view/sort toggles, power/session icons, and similar) MUST render from bundled or component image icon assets (PNG/SVG icon handles or theme icon tokens), never Unicode/ASCII characters or text glyphs standing in for icons. Text is for labels and punctuation only.
 - Never run a udev/DRM backend against the user's live desktop seat in this environment; build it and use nested/headless tests unless explicitly instructed and safe.
 
 ## Workflow
