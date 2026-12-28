@@ -21,7 +21,7 @@ Environment: KDE Plasma 6 KWin Wayland (eDP-1 1366x768, scale 1), Rust 1.101, 4 
 - Runtime with wgpu: a layer-shell top bar on all outputs (`StartMode::AllScreens`, Top, exclusive zone 32, keyboard None), an extra keyboard-interactive layer (`Exclusive`, bottom anchored), and a normal `XdgTopLevel` with `client_side_decorations = false` (xdg-decoration server-side) were all created; `on_new_shell` fired and output events delivered `eDP-1` with logical size/scale.
 - Runtime with tiny-skia (`ICED_BACKEND=tiny-skia`): same surface creation/output events, no errors.
 - API-level capabilities confirmed: anchors/margins/layers/exclusive zone/keyboard interactivity/output targeting, multiple surfaces, popup/menu APIs, session-lock actions (`Message::Lock`/`UnLock`, `ShellType::SessionLock`), output broadcast, clipboard module, IME preedit module.
-- Known gap: iced_exwlshell 0.21.4 does not wire `wl_data_device` DnD events in its event loop (iced core has `FileDropped`, but no DnD handling was found in the crate). External `text/uri-list` DnD for `foxycat-files` (SPEC-FILES-001 FR-FILES-020) must be implemented as a thin FoxyCat layer in `foxycat-ui` using the shared Wayland connection.
+- Known gap and resolution: iced_exwlshell 0.21.4 does not wire `wl_data_device` DnD events in its event loop (iced core has `FileDropped`, but no DnD handling was found in the crate). External `text/uri-list` DnD for `foxycat-files` (`SPEC-FILES-001` FR-FILES-020) is implemented as a thin FoxyCat layer in `foxycat-ui::dnd::{DndClient, DndEvent}` using a dedicated Wayland registry queue/worker thread on the shared iced_exwlshell connection (`get_wlconnection()`), with copy-only source/destination negotiation, pipe transfer, finish/cancel handling and iced `Subscription` delivery; live transport is covered by nested `foxycat-wm` runs with external Wayland peers.
 
 ## Consequences
 
@@ -31,8 +31,9 @@ Environment: KDE Plasma 6 KWin Wayland (eDP-1 1366x768, scale 1), Rust 1.101, 4 
 - Follow-up runtime verification is required once `foxycat-wm` exists (KWin lacked these protocols in the test session):
   - `ext-session-lock-v1` lock/unlock (FR-COMMON-016, FR-WM-014);
   - popup/menu runtime behavior and pointer/keyboard interaction with keyboard-interactive layer surfaces;
-  - multi-output hotplug and per-output surfaces;
-  - external Wayland DnD layer implementation and tests (FR-FILES-020).
+  - multi-output hotplug and per-output surfaces.
+
+External Wayland DnD (`FR-FILES-020`) is now implemented and nested-verified; manual physical-seat checks across third-party Wayland clients remain release QA.
 - If iced_exwlshell proves unsuitable for those remaining capabilities, the isolation behind `foxycat-ui` limits the replacement scope (supersede this ADR if needed).
 
 ## References
