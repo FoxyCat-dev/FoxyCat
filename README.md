@@ -35,7 +35,7 @@ Core:
 Apps:
 
 - `foxycat-terminal` — terminal emulator built on `alacritty_terminal` with tabs, split panes, IME/UTF-8 input, selection/clipboard, mouse reporting, configurable keybindings, and en/ja UI (v1 implemented; manual hardware/IME checks remain)
-- `foxycat-files` (not started)
+- `foxycat-files` — file manager with a virtualized grid/list canvas, navigation/selection/context menus, rename/new-folder validation, copy/move/trash engine with progress/cancel/conflict handling, Freedesktop Trash restore/empty, async filename search, MIME/icon lookup, `files.toml`, en/ja localization, in-app drag-and-drop, and external `text/uri-list` drop handling (v1 implemented; live Wayland `wl_data_device` DnD transport and manual seat checks remain)
 
 ## License
 
