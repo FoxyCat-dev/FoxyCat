@@ -113,7 +113,7 @@ focused cancel confirmation, and lock screen.
 
 | Client | Requested/negotiated | Result |
 | --- | --- | --- |
-| Chrome (Wayland, temporary profile) | `ClientSide` request honored → `ClientSide` | Single integrated Chrome frame; no FoxyCat titlebar (double titlebar fixed). With GTK setting `gtk-decoration-layout=icon:minimize,maximize,close` in dconf, minimize/maximize/close buttons render in Chrome's CSD. In an empty isolated home the GNOME schema default `appmenu:close` shows only close; FoxyCat does not manage GTK/GSettings defaults. |
+| Chrome (Wayland, temporary profile; fresh empty config with compiled `90_foxycat.gschema.override`) | `ClientSide` request honored → `ClientSide`; GSettings default `icon:minimize,maximize,close` | Single integrated Chrome frame with minimize/maximize/close (no FoxyCat titlebar/double titlebar). Explicit user dconf/GSettings values keep precedence via the schema override. |
 | iced/FoxyCat clients (terminal/files/portal/shell/settings) | `ServerSide` | FoxyCat theme-token titlebar with minimize/maximize/close renders as before. |
 | XWayland clients | always `ServerSide` | FoxyCat titlebar renders. |
 
@@ -126,6 +126,10 @@ Bugs found and fixed during this verification:
 - `foxycat-portal#11`: run Screenshot overlay and FileChooser/Access dialogs
   in one shared `iced_exwlshell` runtime (fixes a panic when both UI kinds are
   used in one portal process).
+- `foxycat-shell#12` / `FoxyCat#30`: install
+  `90_foxycat.gschema.override` (`FR-SHELL-021`) defaulting GTK/Chrome CSD
+  button layout to `icon:minimize,maximize,close` for fresh environments, with
+  isolated schema compile/query tests and explicit user-value precedence.
 
 ## Remaining manual release QA
 
@@ -143,6 +147,8 @@ Bugs found and fixed during this verification:
   encoding is unit covered, but real IME needs a compositor/input-method
   integration decision), and external Wayland drag-and-drop with real
   applications.
-- **Chrome/GTK on fresh sessions:** decide whether FoxyCat should provide a
-  default `gtk-decoration-layout` for CSD clients (current recommendation:
-  set `icon:minimize,maximize,close` in the session defaults or document it).
+- **Fresh-session schema compile integration:** distribution packages/install
+  hooks must run `glib-compile-schemas` after installing
+  `90_foxycat.gschema.override` (`FR-SHELL-021`); manual tarball installs must
+  run it explicitly. Nested Chrome verification used a compiled isolated
+  schema directory via `GSETTINGS_SCHEMA_DIR`.
