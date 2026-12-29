@@ -73,6 +73,7 @@ ln -s "$HOST_WAYLAND" "$RUNTIME/wayland-host"
 WM_PID=""
 BUS_PID=""
 PORTAL_PID=""
+FRONTEND_PID=""
 APP_PIDS=()
 cleanup() {
     local status=$?
@@ -80,6 +81,9 @@ cleanup() {
     for pid in "${APP_PIDS[@]:-}"; do
         kill "$pid" 2>/dev/null
     done
+    if [[ -n "$FRONTEND_PID" ]]; then
+        kill "$FRONTEND_PID" 2>/dev/null
+    fi
     if [[ -n "$PORTAL_PID" ]]; then
         kill "$PORTAL_PID" 2>/dev/null
     fi
@@ -90,7 +94,7 @@ cleanup() {
         kill "$BUS_PID" 2>/dev/null
     fi
     wait 2>/dev/null
-    if [[ $status -ne 0 || "$KEEP" != "1" ]]; then
+    if [[ "$KEEP" != "1" ]]; then
         rm -rf "$BASE"
     else
         echo "nested-session: kept $BASE"
@@ -264,6 +268,53 @@ if [[ -n "$PORTAL_OWNER" ]]; then
         grep -oE '[0-9]+' | head -1 || true)
 fi
 
+# Exercise the public xdg-desktop-portal frontend routing when installed:
+# XDG_CURRENT_DESKTOP=FoxyCat must select foxycat-portals.conf / foxycat.portal
+# and answer Settings through the D-Bus-activated FoxyCat backend.
+FRONTEND_BIN=""
+for candidate in /usr/libexec/xdg-desktop-portal /usr/lib/xdg-desktop-portal; do
+    if [[ -x "$candidate" ]]; then
+        FRONTEND_BIN="$candidate"
+        break
+    fi
+done
+if [[ -n "$FRONTEND_BIN" ]]; then
+    mkdir -p "$BASE/config-dirs"
+    env DBUS_SESSION_BUS_ADDRESS="$BUS_ADDRESS" \
+        XDG_CURRENT_DESKTOP=FoxyCat XDG_SESSION_TYPE=wayland \
+        XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY="$NESTED_DISPLAY" \
+        HOME="$HOME_DIR" XDG_CONFIG_HOME="$CONFIG" XDG_STATE_HOME="$STATE" \
+        XDG_CONFIG_DIRS="$BASE/config-dirs" \
+        XDG_CACHE_HOME="$CACHE" XDG_DATA_HOME="$DATA" \
+        XDG_DATA_DIRS="$STAGE/usr/share:/usr/share" \
+        RUST_LOG="warn" \
+        "$FRONTEND_BIN" > "$BASE/portal-frontend.log" 2>&1 &
+    FRONTEND_PID=$!
+    ready=0
+    for _ in $(seq 1 100); do
+        if bus_name_owner org.freedesktop.portal.Desktop >/dev/null; then
+            ready=1
+            break
+        fi
+        sleep 0.1
+    done
+    if [[ "$ready" != "1" ]]; then
+        echo "nested-session: xdg-desktop-portal frontend did not start" >&2
+        cat "$BASE/portal-frontend.log" >&2
+        exit 1
+    fi
+    PUBLIC_SETTINGS=$(DBUS_SESSION_BUS_ADDRESS="$BUS_ADDRESS" gdbus call --session \
+        --dest org.freedesktop.portal.Desktop \
+        --object-path /org/freedesktop/portal/desktop \
+        --method org.freedesktop.portal.Settings.Read \
+        org.freedesktop.appearance color-scheme)
+    if [[ "$PUBLIC_SETTINGS" != *"uint32 1"* && "$PUBLIC_SETTINGS" != *"<1>"* ]]; then
+        echo "nested-session: unexpected frontend Settings.Read result: $PUBLIC_SETTINGS" >&2
+        cat "$BASE/portal-frontend.log" >&2
+        exit 1
+    fi
+fi
+
 # Launch both first-party apps inside the nested session and confirm the
 # compositor registers them as managed toplevels over IPC.
 env XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY="$NESTED_DISPLAY" \
@@ -285,12 +336,59 @@ env XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY="$NESTED_DISPLAY" \
 TERMINAL_PID=$!
 APP_PIDS+=("$TERMINAL_PID")
 
-python3 - "$RUNTIME/foxycat/wm.sock" <<'PY'
-import json, socket, struct, sys, time
+# XWayland smoke (FR-SYS-009): map a real X11 client using the DISPLAY exported
+# by the nested compositor and confirm it becomes a managed toplevel.
+EXPECT_X11=0
+NESTED_X11_DISPLAY=$(env_from_shell DISPLAY)
+if [[ -n "$NESTED_X11_DISPLAY" ]] && python3 -c 'import Xlib' >/dev/null 2>&1; then
+    env -u WAYLAND_DISPLAY -u XAUTHORITY XDG_RUNTIME_DIR="$RUNTIME" \
+        DISPLAY="$NESTED_X11_DISPLAY" HOME="$HOME_DIR" \
+        LANG=C.UTF-8 python3 - > "$BASE/x11.log" 2>&1 <<'PY' &
+import sys
+import time
+from Xlib import X, display
+
+d = display.Display(sys.argv[1] if len(sys.argv) > 1 else None)
+screen = d.screen()
+win = screen.root.create_window(
+    100,
+    100,
+    320,
+    200,
+    0,
+    screen.root_depth,
+    X.InputOutput,
+    X.CopyFromParent,
+    background_pixel=screen.white_pixel,
+    event_mask=X.StructureNotifyMask | X.ExposureMask,
+)
+win.set_wm_name("FoxyCat X11 smoke")
+win.change_property(
+    d.intern_atom("_NET_WM_NAME"),
+    d.intern_atom("UTF8_STRING"),
+    8,
+    "FoxyCat X11 smoke".encode(),
+)
+win.set_wm_class("foxycat-x11-smoke", "Foxycat")
+win.map()
+d.sync()
+time.sleep(30)
+PY
+    X11_PID=$!
+    APP_PIDS+=("$X11_PID")
+    EXPECT_X11=1
+fi
+
+EXPECT_X11="$EXPECT_X11" python3 - "$RUNTIME/foxycat/wm.sock" <<'PY'
+import json, os, socket, struct, sys, time
 sock_path = sys.argv[1]
 deadline = time.monotonic() + 12
 want = {"foxycat-files", "foxycat-terminal"}
+want_titles = set()
+if os.environ.get("EXPECT_X11") == "1":
+    want_titles.add("FoxyCat X11 smoke")
 seen = set()
+seen_titles = set()
 while time.monotonic() < deadline:
     try:
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -313,17 +411,21 @@ while time.monotonic() < deadline:
             (length,) = struct.unpack(">I", recv_exact(4))
             msg = json.loads(recv_exact(length))
             if msg.get("type") == "snapshot":
-                seen = {t.get("app_id", "") for t in msg.get("toplevels", [])}
+                toplevels = msg.get("toplevels", [])
+                seen = {t.get("app_id", "") for t in toplevels}
+                seen_titles = {t.get("title", "") for t in toplevels}
                 break
         sock.close()
     except Exception:
         pass
-    if want <= seen:
+    if want <= seen and want_titles <= seen_titles:
         break
     time.sleep(0.15)
-if not want <= seen:
-    raise SystemExit(f"nested-session: missing app toplevels, saw {sorted(seen)}")
-print("nested-session: toplevels", sorted(seen))
+if not want <= seen or not want_titles <= seen_titles:
+    raise SystemExit(
+        f"nested-session: missing toplevels, saw apps={sorted(seen)} titles={sorted(seen_titles)}"
+    )
+print("nested-session: toplevels", sorted(seen), "titles", sorted(seen_titles))
 PY
 
 for pid in "${APP_PIDS[@]}"; do

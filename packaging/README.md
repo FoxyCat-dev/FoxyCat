@@ -114,7 +114,9 @@ installs only data/config files and is used by their packaging tests.
 - Nested session smoke testing (`integration/nested-session.sh`) uses a
   private `XDG_RUNTIME_DIR`, private D-Bus session, isolated config/state/data
   directories, and the nested winit compositor to verify session environment
-  export, shell D-Bus ownership, D-Bus-activated portal backend routing, app
-  toplevel registration, and clean shutdown. Real-seat checks for PAM,
+  export, shell D-Bus ownership, D-Bus-activated portal backend routing, public
+  `xdg-desktop-portal` frontend routing through `foxycat-portals.conf` when the
+  frontend is installed, app toplevel registration, an XWayland client toplevel
+  when `python-xlib` is available, and clean shutdown. Real-seat checks for PAM,
   DRM/udev, physical input, IME, clipboard, and external Wayland clients
   remain manual release QA on hardware.
