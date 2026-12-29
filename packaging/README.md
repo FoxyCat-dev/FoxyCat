@@ -12,12 +12,21 @@ than copying source files by hand.
 | Repository | Installed artifacts (default paths) |
 | --- | --- |
 | `foxycat-wm` | `/usr/bin/foxycat-wm` |
-| `foxycat-shell` | `/usr/bin/foxycat-shell`, `/etc/pam.d/foxycat-lock` |
+| `foxycat-shell` | `/usr/bin/foxycat-shell`, `/etc/pam.d/foxycat-lock`, `/usr/share/glib-2.0/schemas/90_foxycat.gschema.override` |
 | `foxycat-dm` | `/usr/bin/foxycat-dm`, `/usr/share/wayland-sessions/foxycat.desktop`, `/usr/share/polkit-1/rules.d/50-foxycat-dm.rules`, `/usr/share/doc/foxycat-dm/greetd-config.toml` |
 | `foxycat-portal` | `/usr/libexec/foxycat-portal`, `/usr/share/xdg-desktop-portal/portals/foxycat.portal`, `/usr/share/xdg-desktop-portal/foxycat-portals.conf`, `/usr/lib/systemd/user/foxycat-portal.service`, `/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.foxycat.service` |
 | `foxycat-terminal` | `/usr/bin/foxycat-terminal` |
 | `foxycat-files` | `/usr/bin/foxycat-files` |
 | `foxycat-common` | Shared Rust crates consumed via pinned git revisions (`FR-COMMON-023`); not installed at runtime |
+
+`foxycat-shell` also owns the GSettings schema override
+`/usr/share/glib-2.0/schemas/90_foxycat.gschema.override`
+(`FR-SHELL-021`), which sets the default GTK/Chrome CSD button layout to
+`icon:minimize,maximize,close` without overriding per-user values. After
+installing/uninstalling it, distribution packaging or the install hook must
+recompile schemas with `glib-compile-schemas /usr/share/glib-2.0/schemas`
+(for example the Arch `glib-compile-schemas.hook`); manual tarball installs
+must run the command explicitly.
 
 `foxycat-dm` owns the Wayland session entry as allowed by
 `SPEC-SYS-001`. Other display managers can launch the same entry
