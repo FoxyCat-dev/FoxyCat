@@ -15,14 +15,14 @@
 # Environment overrides:
 #   FOXYCAT_REPO_ROOT  parent directory containing foxycat-* repositories
 #   FOXYCAT_PROFILE    target profile (release by default; set debug for local runs)
-#   FOXYCAT_TEST_DIR   scratch directory base (default /tmp/opencode)
+#   FOXYCAT_TEST_DIR   scratch directory base (default $TMPDIR or /tmp)
 #   FOXYCAT_KEEP=1     keep the scratch directory after success/failure
 set -euo pipefail
 
 META_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 REPO_ROOT=${FOXYCAT_REPO_ROOT:-$(cd "$META_DIR/.." && pwd)}
 PROFILE=${FOXYCAT_PROFILE:-release}
-TEST_BASE=${FOXYCAT_TEST_DIR:-/tmp/opencode}
+TEST_BASE=${FOXYCAT_TEST_DIR:-${TMPDIR:-/tmp}}
 KEEP=${FOXYCAT_KEEP:-0}
 
 BIN_PATH="$REPO_ROOT/foxycat-wm/target/$PROFILE/foxycat-wm"
@@ -245,7 +245,7 @@ SETTINGS_OUTPUT=$(env DBUS_SESSION_BUS_ADDRESS="$BUS_ADDRESS" \
     XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY="$NESTED_DISPLAY" \
     HOME="$HOME_DIR" XDG_CONFIG_HOME="$CONFIG" XDG_STATE_HOME="$STATE" \
     XDG_CACHE_HOME="$CACHE" XDG_DATA_HOME="$DATA" \
-    TIMEOUT=5 gdbus call --session \
+    gdbus call --session \
     --dest org.freedesktop.impl.portal.desktop.foxycat \
     --object-path /org/freedesktop/portal/desktop \
     --method org.freedesktop.impl.portal.Settings.Read \
