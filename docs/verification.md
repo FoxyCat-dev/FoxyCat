@@ -1,0 +1,148 @@
+# FoxyCat Verification and Measurements
+
+This document records the verification procedure and results for the FoxyCat
+v1 components (`SPEC-SYS-001` and component specifications). It covers the
+measurement procedure referenced by `NFR-SYS-002`/`NFR-SYS-003` and the
+per-component lightweight targets.
+
+> **Scope of this run:** measurements below were taken on **Reference
+> Hardware A** using the nested winit compositor with release binaries
+> (default tiny-skia CPU UI renderer). Reference Hardware B (2 GB RAM,
+> early-2010s integrated GPU) and real-seat DRM/udev/PAM/physical-input
+> checks remain manual release QA; this environment never runs the udev/DRM
+> backend against the live desktop seat.
+
+## Environment
+
+- **Date:** 2026-12-29
+- **Host:** CachyOS Linux x86_64, 4 logical CPUs, 7.8 GiB RAM
+- **Display stack:** KDE Plasma Wayland host, nested `foxycat-wm --winit`
+  (Wayland or X11 host backend depending on the input-injection test)
+- **GPU:** Intel HD Graphics 520 (Mesa 26.3.3) for nested compositor GL;
+  FoxyCat UI components used their default tiny-skia software path
+- **Build profile:** release for all FoxyCat binaries; private
+  `XDG_RUNTIME_DIR`, private `dbus-daemon --session`, isolated
+  config/state/cache/data/home directories. No host session or system config
+  was modified.
+
+## Procedure
+
+- **Session memory/startup:** start `foxycat-wm --winit` in a private runtime
+  with a private D-Bus session and release `foxycat-shell`; wait for the IPC
+  snapshot and shell D-Bus names (`org.foxycat.Shell1`,
+  `org.freedesktop.Notifications`); sample PSS from
+  `/proc/<pid>/smaps_rollup` (`Pss:` line) six times at 0.5 s intervals after a
+  3 s settle period and report the median. Startup timestamps are taken from
+  process spawn/log milestones and D-Bus/IPC readiness.
+- **Greeter login startup:** private mock greetd socket + real
+  `foxycat-wm --greeter --winit` + release `foxycat-dm greeter` under X11
+  XTEST; after mock authentication success and `start_session`, launch the
+  normal session (separate private runtime for the session compositor, as in
+  a real greetd user transition), and measure authentication success until
+  the compositor snapshot is ready, the shell owns `org.foxycat.Shell1`, and
+  the normal session window has rendered non-empty content.
+- **IPC scale:** map 100 X11 toplevels across 10 dynamic workspaces through
+  the nested compositor's XWayland, measure the IPC snapshot frame size, and
+  measure 250 `activate_workspace` request/response round trips (invalid id
+  error path) from a separate IPC client.
+- **Apps:** launch release `foxycat-terminal` and `foxycat-files` inside the
+  nested session and sample PSS/CPU from `/proc`. Measure a 10,000-entry
+  directory listing readiness and quiet time, a 200,000-line `seq` output
+  stream through the terminal, and portal idle/dialog PSS and response.
+- **Visual/interaction:** drive the nested X11 winit window with XTEST and
+  capture PNG frames for desktop/launcher/terminal/files/notification/portal
+  dialogs/settings/session menu/logout confirmation/lock states.
+- **Nested integration smoke tests:** `integration/nested-greeter.py` and
+  `integration/nested-session.sh` (release profile, private runtime/bus).
+- **xdg-decoration:** launched Chrome with a temporary profile inside the
+  nested compositor and checked the negotiation log and captured frame;
+  checked an iced/FoxyCat client (`foxycat-terminal`) still negotiates
+  server-side decorations.
+
+## Results
+
+### Nested smoke and login flow
+
+| Check | Result |
+| --- | --- |
+| Nested greeter smoke (`FR-SYS-001`, `FR-SYS-004`, `FR-DM-001`, `FR-DM-009..014`, `FR-WM-007`) | `NESTED GREETER LOGIN SMOKE PASS` |
+| Nested session smoke (`FR-SYS-002/003/005/010`, `FR-PORTAL-001`; env, shell/notification/control names, portal frontend routing, first-party app toplevels, XWayland toplevel, clean shutdown) | `NESTED SESSION SMOKE PASS` |
+| Mock greetd auth success → usable normal desktop (`NFR-SYS-003` proxy) | **633.5 ms** (`start_session` → usable 633.1 ms; window rendered 271.8 ms; WM IPC ready 225.0 ms after session spawn) |
+
+### Memory and IPC (nested, release)
+
+| Metric | Measured | Target |
+| --- | ---: | ---: |
+| Idle `foxycat-wm` PSS | **63.76 MiB** | ≤150 MiB on Reference B (`NFR-WM-001`) |
+| Idle `foxycat-shell` PSS | **26.06 MiB** | ≤150 MiB on Reference B (`NFR-SHELL-003`) |
+| Idle combined PSS | **89.82 MiB** | ≤300 MiB on Reference B (`NFR-SYS-002`) |
+| Loaded PSS with 100 toplevels (wm/shell) | 69.09 / 26.35 MiB | — |
+| IPC snapshot with 100 toplevels / 10 workspaces | 7,519 bytes | — |
+| IPC round-trip (`activate_workspace` invalid id), 250 samples | median 0.117 ms, p95 0.548 ms, max 5.796 ms | — |
+| Build/map 100 X11 toplevels across 10 workspaces | 0.46 s | — |
+
+A second run measured combined idle PSS of 100.71 MiB (wm 63.29 + shell
+37.42), within the same target; values vary with the generated background and
+shell surface state.
+
+### App and portal measurements (nested, release)
+
+| Metric | Measured | Target |
+| --- | ---: | ---: |
+| `foxycat-terminal` launch → window mapped | 0.022 s | interactive prompt ≤1 s on Reference B (`NFR-TERM-003`; prompt itself not separately timed) |
+| `foxycat-terminal` idle PSS | **13.60 MiB** | ≤80 MiB on Reference B (`NFR-TERM-003`) |
+| `foxycat-terminal` `seq 1 200000`: shell child done / terminal CPU / quiet | 0.129 s / 0.17 s / 0.653 s | stays responsive on Reference B |
+| `foxycat-terminal` PSS after 200k output | 33.38 MiB | ≤80 MiB |
+| `foxycat-files` 10,000-entry directory: listing/title ready | **0.106 s** (pre-fix 4.37 s) | navigable ≤1.5 s on Reference B (`NFR-FILES-003`) |
+| `foxycat-files` 10k listing: quiet time / idle PSS | 0.661 s / **20.16 MiB** | ≤100 MiB PSS on Reference B |
+| `foxycat-portal` idle PSS | **5.44 MiB** | ≤40 MiB on Reference B (`NFR-PORTAL-003`) |
+| `foxycat-portal` FileChooser dialog opened on 10k dir: map / dialog PSS / quiet | 0.022 s / 19.00 MiB / 0.726 s | responsive; ≤1.5 s on Reference B |
+| `foxycat-portal` FileChooser `Request.Close` | returns response 1 (cancelled), dialog removed | required behavior |
+
+### Visual/interaction state coverage (nested X11 + XTEST, PNG capture)
+
+All 18 scripted states rendered and the flow completed (`VISUAL VERIFY PASS`):
+desktop wallpaper + panel (workspaces, focused title, clock, session button),
+launcher (open, filtered search, launch), terminal (render, command input, two
+tabs, one tab), file manager, notification toast, portal Screenshot overlay,
+FileChooser dialog, Access dialog, session menu, settings-selected session
+menu, settings window (Shell/Input & Keybindings/About), logout confirmation,
+focused cancel confirmation, and lock screen.
+
+### xdg-decoration compatibility
+
+| Client | Requested/negotiated | Result |
+| --- | --- | --- |
+| Chrome (Wayland, temporary profile) | `ClientSide` request honored → `ClientSide` | Single integrated Chrome frame; no FoxyCat titlebar (double titlebar fixed). With GTK setting `gtk-decoration-layout=icon:minimize,maximize,close` in dconf, minimize/maximize/close buttons render in Chrome's CSD. In an empty isolated home the GNOME schema default `appmenu:close` shows only close; FoxyCat does not manage GTK/GSettings defaults. |
+| iced/FoxyCat clients (terminal/files/portal/shell/settings) | `ServerSide` | FoxyCat theme-token titlebar with minimize/maximize/close renders as before. |
+| XWayland clients | always `ServerSide` | FoxyCat titlebar renders. |
+
+Bugs found and fixed during this verification:
+
+- `foxycat-wm#17` / `FoxyCat#28`: honor client-side `xdg-decoration`
+  requests (fixes Chrome double titlebar).
+- `foxycat-files#7`: cache system icon lookup per MIME while listing a
+  directory (10k-entry listing 4.37 s → 0.106 s).
+- `foxycat-portal#11`: run Screenshot overlay and FileChooser/Access dialogs
+  in one shared `iced_exwlshell` runtime (fixes a panic when both UI kinds are
+  used in one portal process).
+
+## Remaining manual release QA
+
+- **Reference Hardware B:** repeat session idle PSS (`foxycat-wm` +
+  `foxycat-shell` ≤300 MiB), auth-to-usable time (≤3 s), terminal startup/PSS
+  (`≤80 MiB`), files 10k directory (≤1.5 s, ≤100 MiB), portal idle PSS
+  (≤40 MiB), and high-load responsiveness benchmarks on the 2 GB machine.
+- **Real seat/VM:** udev/DRM/libseat/libinput startup, GPU renderer and
+  pixman fallback, physical keyboard/pointer/touchpad, real greetd/PAM login
+  and lock-screen PAM success/prompt, logind power actions, and physical-seat
+  visual/interaction checks.
+- **Physical seat integration:** external Wayland clipboard exchange, real
+  IME composition (the compositor currently does not advertise
+  `zwp_text_input_manager_v3`/input-method protocols; terminal-side IME text
+  encoding is unit covered, but real IME needs a compositor/input-method
+  integration decision), and external Wayland drag-and-drop with real
+  applications.
+- **Chrome/GTK on fresh sessions:** decide whether FoxyCat should provide a
+  default `gtk-decoration-layout` for CSD clients (current recommendation:
+  set `icon:minimize,maximize,close` in the session defaults or document it).
