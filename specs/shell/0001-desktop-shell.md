@@ -68,6 +68,7 @@ This specification defines `foxycat-shell`, the iced-based desktop shell for a n
 - **FR-SHELL-018 (MUST)** — The session/power menu MUST include a "Settings…" entry that opens a single simple settings window (at most one per shell instance; choosing Settings while open does not create a duplicate). The settings window is a normal xdg-shell toplevel with `app_id = "foxycat-settings"` managed by the WM, built with iced/`foxycat-ui` and theme tokens, with sections: **Shell** (background image path, panel position top/bottom), **Input & Keybindings** (WM keyboard `layout`/`variant`/`options` and every FR-WM-020 keybinding action), and **About** (FoxyCat version). Labels use the en/ja catalogs.
 - **FR-SHELL-019 (MUST)** — Editing and validation: the settings window shows current effective values and edits only the user config layer (`$XDG_CONFIG_HOME/foxycat/shell.toml` and `$XDG_CONFIG_HOME/foxycat/wm.toml`, default `~/.config/foxycat/...`), never `/etc/foxycat/`. On Save it MUST validate inputs before writing (panel position enum, non-empty background path absolute and readable/existing, keybinding chord syntax per FR-WM-020, no duplicate chords); invalid fields show inline errors and MUST block saving. Saving MUST be atomic and MUST preserve unrelated keys/tables in existing user files (formatting/comment preservation SHOULD be preserved, e.g., via a format-preserving TOML editor). Cancel and Escape close without writing; save/write failures show an error and leave existing files unchanged.
 - **FR-SHELL-020 (MUST)** — Apply on save: after a successful write, the shell MUST apply its own `shell.toml` keys immediately (re-render background, move/resize panel) and MUST signal the WM to reload `wm.toml` via `SIGHUP` (WM reload semantics are defined in `SPEC-WM-001` FR-WM-024: keybindings and keyboard layout apply live). On success the settings window closes with a localized confirmation; if signaling or WM reload fails, the shell shows a clear diagnostic and remains usable. Shell reload/apply follows `SPEC-CFG-001` diagnostics (invalid keys fall back with diagnostics).
+- **FR-SHELL-021 (MUST)** — FoxyCat packaging MUST install a GSettings schema override setting the default `org.gnome.desktop.wm.preferences` `button-layout` to `icon:minimize,maximize,close` so external CSD clients such as Chrome and GTK applications show minimize, maximize, and close controls by default in a fresh FoxyCat environment. The override MUST only change the schema default and MUST NOT override explicit per-user GSettings/dconf values. Distribution packaging or install hooks MUST recompile the GSettings schemas after installing the override.
 
 ### Non-functional requirements
 
@@ -167,6 +168,12 @@ position = "top"      # "top" | "bottom" (default "top")
 - String catalogs `en`, `ja`; locale resolution shared with `SPEC-DM-001` (FR-DM-018).
 - All UI styling uses `foxycat-theme` tokens via `foxycat-ui` helpers; icons use bundled symbolic set (`icon_*` tokens). Application icons in the launcher use system icon theme lookup with bundled fallback.
 - Default theme direction: dark base, fluorescent orange `primary`, fluorescent blue `secondary`.
+- External GTK/Chrome client-side decoration defaults: `foxycat-shell` packaging installs `/usr/share/glib-2.0/schemas/90_foxycat.gschema.override` with
+  ```ini
+  [org.gnome.desktop.wm.preferences]
+  button-layout='icon:minimize,maximize,close'
+  ```
+  This changes only the schema default for fresh environments; explicit user dconf/GSettings values keep precedence. Packages/install hooks run `glib-compile-schemas` on the system schema directory so the default takes effect (dev/manual installs must run it after copying the override).
 
 ## Verification
 
@@ -185,6 +192,7 @@ position = "top"      # "top" | "bottom" (default "top")
 | FR-SHELL-015 | Config fixture tests: defaults, top/bottom position, background path, unknown/invalid keys fallback with diagnostics |
 | FR-SHELL-016 | Locale tests (`en`, `ja`, `ja_JP.UTF-8`, `C`, partial catalogs), localized clock and desktop names, PAM/notification text verbatim |
 | FR-SHELL-018, FR-SHELL-019, FR-SHELL-020 | Settings UI tests: open from session menu, single-instance behavior, sections and effective values, validation errors blocking save, atomic user-layer writes preserving unrelated keys, live shell apply (background/panel), SIGHUP delivery and WM-reload failure handling, Cancel/disk-error paths, no writes to `/etc` |
+| FR-SHELL-021 | Packaging test for installed `/usr/share/glib-2.0/schemas/90_foxycat.gschema.override`; schema compile/query with isolated `GSETTINGS_SCHEMA_DIR` and empty config verifies `button-layout=icon:minimize,maximize,close`; explicit user value precedence check |
 | NFR-SHELL-001 | Dependency/license audit; git pin check for `foxycat-common` dependencies |
 | NFR-SHELL-002 | Builds with wgpu-only, tiny-skia-only, and default features; GPU-less smoke test of desktop, launcher, lock, notifications |
 | NFR-SHELL-003 | PSS measurement of `foxycat-shell` at idle on Reference Hardware B |
