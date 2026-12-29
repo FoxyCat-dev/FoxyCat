@@ -103,6 +103,14 @@ installs only data/config files and is used by their packaging tests.
 - Portal: `tests/packaging.rs` validates the descriptor/config/systemd/D-Bus
   activation files and, when `xdg-desktop-portal` is available, routes through
   a private D-Bus session.
+- Nested greeter login smoke testing (`integration/nested-greeter.py`) uses
+  a private mock greetd socket and the real greeter under nested
+  `foxycat-wm --greeter --winit` on a host X11 display (XTEST input) to verify
+  the manual-user/secret-prompt flow, `create_session`/`post_auth_message_response`/
+  `start_session` requests, the FoxyCat session environment (`XDG_SESSION_TYPE=wayland`,
+  `XDG_CURRENT_DESKTOP=FoxyCat`, session desktop names), and successful greeter
+  compositor exit (`FR-SYS-001`, `FR-SYS-004`, `FR-DM-001`, `FR-DM-009..014`,
+  `FR-WM-007`). Requires `python-xlib` and an X11 display with XTEST.
 - Nested session smoke testing (`integration/nested-session.sh`) uses a
   private `XDG_RUNTIME_DIR`, private D-Bus session, isolated config/state/data
   directories, and the nested winit compositor to verify session environment
