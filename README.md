@@ -29,14 +29,14 @@ Core:
 
 - `foxycat` — this meta repository: specs, ADRs, packaging and integration
 - `foxycat-common` — shared config, theme tokens/icons, IPC, and iced/tiny-skia UI integration (implemented)
-- `foxycat-wm` — Wayland compositor and window manager on Smithay, including nested/headless modes, XWayland, screencopy, and cursor-shape support (implemented)
+- `foxycat-wm` — Wayland compositor and window manager on Smithay, including nested/headless modes, XWayland, screencopy, cursor-shape, and IME text-input/input-method protocol support (implemented)
 - `foxycat-portal` — FoxyCat's own xdg-desktop-portal backend with FileChooser, Access, Screenshot, Settings, OpenURI, Notification, packaging, and D-Bus activation (v1 implemented; manual seat/hardware checks remain)
 - `foxycat-shell` — desktop shell with `shell.toml`, localized layer-shell background/panel, WM IPC client with reconnect, XDG launcher search/launch, `org.freedesktop.Notifications` toast daemon, session/power menu with logind actions, `ext-session-lock-v1` lock screen/PAM authentication, simple settings window with live config apply, and single-instance `org.foxycat.Shell1` control/CLI (v1 implemented; manual PAM/physical-seat checks remain)
 - `foxycat-dm` — display manager greeter for greetd with session/account discovery, greetd IPC, localized iced login UI, logind power actions and packaging (v1 implemented; manual PAM/seat and hardware checks remain)
 
 Apps:
 
-- `foxycat-terminal` — terminal emulator built on `alacritty_terminal` with tabs, split panes, IME/UTF-8 input, selection/clipboard, mouse reporting, configurable keybindings, and en/ja UI (v1 implemented; manual hardware/IME checks remain)
+- `foxycat-terminal` — terminal emulator built on `alacritty_terminal` with tabs, split panes, IME/UTF-8 input with preedit overlay, selection/clipboard, mouse reporting, configurable keybindings, and en/ja UI (v1 implemented; manual hardware/real-IME checks remain)
 - `foxycat-files` — file manager with a virtualized grid/list canvas, navigation/selection/context menus, rename/new-folder validation, copy/move/trash engine with progress/cancel/conflict handling, Freedesktop Trash restore/empty, async filename search, MIME/icon lookup, `files.toml`, en/ja localization, in-app drag-and-drop, and live external Wayland drag-and-drop (`text/uri-list` copy-only source/destination via `foxycat-ui::dnd`) (v1 implemented; manual physical-seat checks remain)
 
 ## License

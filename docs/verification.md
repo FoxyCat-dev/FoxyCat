@@ -99,6 +99,35 @@ shell surface state.
 | `foxycat-portal` FileChooser dialog opened on 10k dir: map / dialog PSS / quiet | 0.022 s / 19.00 MiB / 0.726 s | responsive; ≤1.5 s on Reference B |
 | `foxycat-portal` FileChooser `Request.Close` | returns response 1 (cancelled), dialog removed | required behavior |
 
+### IME / text input (FR-WM-026, FR-TERM-017)
+
+- **Compositor (`FR-WM-026`):** nested release compositor with C text-input and
+  input-method client fixtures advertised `zwp_text_input_manager_v3` and
+  `zwp_input_method_manager_v2`; verified focus enter/leave and
+  enable/disable, surrounding-text/content-type/text-change-cause forwarding,
+  preedit/commit/delete/done delivery, keyboard grab key delivery, compositor
+  `Super+Space` keybinding interception while the input method held the grab,
+  input-method popup creation and rendering at the text-input cursor rectangle
+  (magenta popup pixels 11,520 for a 160×72 buffer at cursor rectangle
+  120,80,2,24), popup repositioning after cursor update to 220,150,2,24,
+  deactivate/re-enable popup dismissal/recreation, and normal client `KEY:`
+  delivery restored after input-method disconnect.
+- **Terminal (`FR-TERM-017`):** nested release `foxycat-terminal` with a mock
+  input method enabled Wayland text input (`Purpose::Terminal` requested via
+  the iced UI API), displayed composing preedit `にほ` in the iced preedit
+  overlay at the active pane cursor, committed `日本` as UTF-8 into the PTY
+  (verified through a `stty -icanon` reader), and created the input-method
+  popup above the terminal. Unit tests cover preedit open/preedit/commit/close
+  clear transitions, wrong-window filtering, unfocus clearing, and cursor
+  rectangle geometry across pane layout offsets below the tab bar.
+- **Known dependency caveat:** `iced_exwlshell`/`exwlshellev` 0.21.4 forwards
+  `zwp_text_input_v3.set_content_type` purpose as `Normal` (0) instead of
+  `Terminal` (13) because `exwlshellev::set_ime_purpose` updates the unused
+  legacy `text_input` field rather than `text_inputs`. FoxyCat still requests
+  `Purpose::Terminal` through the iced API; preedit, commit, cursor rectangle,
+  and keyboard grab work. Recheck on a future iced_exwlshell/exwlshellev
+  update.
+
 ### Visual/interaction state coverage (nested X11 + XTEST, PNG capture)
 
 All 18 scripted states rendered and the flow completed (`VISUAL VERIFY PASS`):
@@ -130,6 +159,13 @@ Bugs found and fixed during this verification:
   `90_foxycat.gschema.override` (`FR-SHELL-021`) defaulting GTK/Chrome CSD
   button layout to `icon:minimize,maximize,close` for fresh environments, with
   isolated schema compile/query tests and explicit user-value precedence.
+- `foxycat-wm#18` / `FoxyCat#32`: add `zwp_text_input_manager_v3` and
+  `zwp_input_method_manager_v2` support with focus-following text input,
+  input-method keyboard grabs, and input-method popup tracking/reposition/
+  dismissal (`FR-WM-026`).
+- `foxycat-terminal#6` / `FoxyCat#33`: request IME text input with the active
+  pane cursor rectangle, render/clear preedit via the iced overlay, and commit
+  IME text to the PTY (`FR-TERM-017`).
 
 ## Remaining manual release QA
 
@@ -142,11 +178,10 @@ Bugs found and fixed during this verification:
   and lock-screen PAM success/prompt, logind power actions, and physical-seat
   visual/interaction checks.
 - **Physical seat integration:** external Wayland clipboard exchange, real
-  IME composition (the compositor currently does not advertise
-  `zwp_text_input_manager_v3`/input-method protocols; terminal-side IME text
-  encoding is unit covered, but real IME needs a compositor/input-method
-  integration decision), and external Wayland drag-and-drop with real
-  applications.
+  IME framework (fcitx5/ibus) composition and candidate popup placement on a
+  physical seat (nested protocol fixtures cover compositor + terminal IME
+  behavior; revisit the exwlshellev content-purpose caveat above on dependency
+  updates), and external Wayland drag-and-drop with real applications.
 - **Fresh-session schema compile integration:** distribution packages/install
   hooks must run `glib-compile-schemas` after installing
   `90_foxycat.gschema.override` (`FR-SHELL-021`); manual tarball installs must
