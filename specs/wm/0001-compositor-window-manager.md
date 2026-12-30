@@ -79,7 +79,9 @@ This specification defines `foxycat-wm`, FoxyCat's Wayland compositor and window
   - `move_window_to_next_workspace` = `Super+Shift+Page_Down`, `move_window_to_prev_workspace` = `Super+Shift+Page_Up`
   - `snap_left` = `Super+Left`, `snap_right` = `Super+Right`
   - `toggle_maximize` = `Super+Up`, `restore_or_minimize` = `Super+Down`
-  Keybinding values are single chord strings (`Modifier[+Modifier...]+Key`, modifiers from `Super`, `Ctrl`, `Alt`, `Shift`, case-insensitive; at least one of `Super`/`Ctrl`/`Alt` is required; key names follow xkbcommon keysym names). An empty string disables the action. Unknown action names are warnings per `SPEC-CFG-001`; syntactically invalid chords or two actions bound to the same chord are validation errors (fallback to defaults per `SPEC-CFG-001`). Spawn failures MUST log a diagnostic without crashing.
+  - `volume_down` = `XF86AudioLowerVolume`, `volume_up` = `XF86AudioRaiseVolume`, `volume_mute` = `XF86AudioMute` (run `foxycat-shell --volume-down`, `--volume-up`, `--volume-mute`; `SPEC-SHELL-001` FR-SHELL-027)
+  - `brightness_down` = `XF86MonBrightnessDown`, `brightness_up` = `XF86MonBrightnessUp` (run `foxycat-shell --brightness-down`, `--brightness-up`; `SPEC-SHELL-001` FR-SHELL-028)
+  Keybinding values are single chord strings (`Modifier[+Modifier...]+Key` or a standalone `XF86*` function/media keysym, modifiers from `Super`, `Ctrl`, `Alt`, `Shift`, case-insensitive; at least one of `Super`/`Ctrl`/`Alt` is required unless the key is an `XF86*` media/function keysym such as `XF86AudioRaiseVolume`; key names follow xkbcommon keysym names). An empty string disables the action. Unknown action names are warnings per `SPEC-CFG-001`; syntactically invalid chords or two actions bound to the same chord are validation errors (fallback to defaults per `SPEC-CFG-001`). Spawn failures MUST log a diagnostic without crashing.
 - **FR-WM-021 (MUST)** — The IPC server MUST implement `SPEC-COMMON-001` in both normal and greeter modes: snapshot plus workspace/output/toplevel/focus events consistent with compositor state, and v1 commands `activate_workspace`, `focus_toplevel` (also unminimizing/restoring as needed), and `close_toplevel`. IPC handling MUST NOT block rendering or input, and malformed/slow clients MUST be isolated per `SPEC-COMMON-001`. The greeter MUST be able to connect as a client named `foxycat-dm` to obtain output/primary metadata.
 - **FR-WM-022 (MUST)** — Fault isolation: a Wayland/XWayland client disconnecting, crashing, or violating protocol MUST NOT crash the compositor; its surfaces/toplevels MUST be removed and IPC events (`toplevel_removed`, `focus_changed`, etc.) emitted. Output removal, shell crash, and invalid IPC commands MUST likewise leave the compositor alive and consistent.
 - **FR-WM-023 (MUST)** — WM configuration MUST be loaded through `foxycat-config` as TOML (`wm.toml`) per `SPEC-CFG-001`, including at least `renderer`, `[input.keyboard]` (`layout`, `variant`, `options`), `[outputs."<connector>"]` (`enabled`, `mode`, `position`, `scale`, `rotation`, `primary`), and `[keybindings]` (FR-WM-020 actions). Missing keys use built-in defaults; unknown keys are warnings; invalid values (types, ranges, enums, duplicate primaries, invalid/conflicting chords) follow `SPEC-CFG-001` fallback and diagnostics.
@@ -137,6 +139,11 @@ cycle_next_window = "Alt+Tab"
 close_window = "Alt+F4"
 workspace_next = "Super+Page_Down"
 snap_left = "Super+Left"
+volume_down = "XF86AudioLowerVolume"
+volume_up = "XF86AudioRaiseVolume"
+volume_mute = "XF86AudioMute"
+brightness_down = "XF86MonBrightnessDown"
+brightness_up = "XF86MonBrightnessUp"
 ```
 
 - Output tables are keyed by connector name; unknown connector entries are ignored with a warning (the connector is absent).
@@ -192,7 +199,7 @@ snap_left = "Super+Left"
 | FR-WM-013 | Integration test with an X11 test client: map, focus, move/resize, workspace, decoration, close; DISPLAY environment check in shell/app; clipboard smoke test; missing-XWayland startup path |
 | FR-WM-014 | Security integration tests with a lock client: lock surfaces cover outputs, input goes only to lock surfaces, unlock only on request, output hotplug while locked, lock-client crash keeps session locked |
 | FR-WM-015, FR-WM-016, FR-WM-017, FR-WM-018 | Window-management integration tests on test/nested backend: focus/raise/activation, transient stacking, move/resize/button actions, maximize/restore geometry, work-area bounds, min/max size hints, cascade placement, edge snapping/restore, modifier behavior |
-| FR-WM-019, FR-WM-020 | Workspace and keybinding integration tests: dynamic invariants (trailing empty workspace, append/remove/renumber, active-empty transitions), event upserts, IPC switching, move-and-follow, MRU cycle, default and overridden keybindings (including `toggle_launcher`/`lock_session` spawn commands), disabled actions, conflict/invalid chord diagnostics, failed spawn diagnostic |
+| FR-WM-019, FR-WM-020 | Workspace and keybinding integration tests: dynamic invariants (trailing empty workspace, append/remove/renumber, active-empty transitions), event upserts, IPC switching, move-and-follow, MRU cycle, default and overridden keybindings (including `toggle_launcher`/`lock_session` and volume/brightness shell spawn commands), standalone XF86 media-key chord validation, disabled actions, conflict/invalid chord diagnostics, failed spawn diagnostic |
 | FR-WM-021, FR-WM-022 | IPC end-to-end tests from `SPEC-COMMON-001` verification; client-crash/disconnect tests; invalid command tests; state/event consistency checks after faults |
 | FR-WM-023 | Config fixture tests for all WM keys, defaults, and invalid values/fallback diagnostics |
 | FR-WM-024 | Signal-triggered reload tests: keybindings and keyboard layout take effect live, renderer/output changes keep runtime values with diagnostic, invalid reload falls back with diagnostics, compositor survives all reload cases |
