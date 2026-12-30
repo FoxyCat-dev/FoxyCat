@@ -45,9 +45,16 @@ also supports `LIBEXECDIR`, `DATADIR`, `LIBDIR`, `SYSTEMD_USER_UNIT_DIR`, and
 - Required for portals and desktop features: `xdg-desktop-portal` (the
   frontend), a running user systemd instance for `foxycat-portal.service`,
   and the distribution D-Bus session bus.
+- Optional desktop service integration: NetworkManager (system D-Bus Wi-Fi),
+  BlueZ (system D-Bus Bluetooth), PipeWire with WirePlumber providing `wpctl`
+  (audio volume), and systemd-logind `Session.SetBrightness` (screen
+  brightness). `foxycat-shell` shows localized unavailable states and stays
+  usable when a service is absent; `nmcli`, `bluetoothctl`, and
+  `brightnessctl` are not required.
 - Optional: `Xwayland` (enables X11 applications; `foxycat-wm` continues
-  without it when unavailable) and `xdg-open` (or another XDG handler for
-  `foxycat-files`/`foxycat-portal`).
+  without it when unavailable), `xdg-open` (or another XDG handler for
+  `foxycat-files`/`foxycat-portal`) and `foxycat-files` (directories opened
+  from desktop icons).
 - FoxyCat itself is MIT-licensed and links no Qt/GTK.
 
 ## Build and staged install
@@ -82,10 +89,12 @@ installs only data/config files and is used by their packaging tests.
    launches `foxycat-shell`, and exports
    `XDG_SESSION_TYPE=wayland` and `XDG_CURRENT_DESKTOP=FoxyCat` to all normal
    session children (`FR-SYS-003`).
-4. `foxycat-shell` draws the background/panel on layer-shell surfaces, owns
-   `org.foxycat.Shell1` and `org.freedesktop.Notifications`, and handles the
-   launcher, session/power menu, lock screen (`/etc/pam.d/foxycat-lock`), and
-   settings window (`wm.toml`/`shell.toml`).
+4. `foxycat-shell` draws the background, desktop icon grid, panel, and
+   auto-hiding dock on layer-shell surfaces, owns `org.foxycat.Shell1`
+   (`ToggleLauncher`, `Lock`, `VolumeUp/Down/Mute`, `BrightnessUp/Down`) and
+   `org.freedesktop.Notifications`, and handles the launcher, Wi-Fi/Bluetooth/
+   volume quick-settings panels, session/power menu, lock screen
+   (`/etc/pam.d/foxycat-lock`), and settings window (`wm.toml`/`shell.toml`).
 5. Portal requests route through `xdg-desktop-portal` using
    `foxycat-portals.conf` (`[preferred] default=foxycat`) and the
    `foxycat.portal` descriptor to `org.freedesktop.impl.portal.desktop.foxycat`.
@@ -126,6 +135,9 @@ installs only data/config files and is used by their packaging tests.
   export, shell D-Bus ownership, D-Bus-activated portal backend routing, public
   `xdg-desktop-portal` frontend routing through `foxycat-portals.conf` when the
   frontend is installed, app toplevel registration, an XWayland client toplevel
-  when `python-xlib` is available, and clean shutdown. Real-seat checks for PAM,
+  when `python-xlib` is available, and clean shutdown. Shell component tests
+  additionally cover NetworkManager/BlueZ/logind private mock system-bus
+  integration, fake-`wpctl` audio commands, and nested visual/interaction
+  checks for the dock, desktop icons, panel status buttons, and quick panels. Real-seat checks for PAM,
   DRM/udev, physical input, IME, clipboard, and external Wayland clients
   remain manual release QA on hardware.
