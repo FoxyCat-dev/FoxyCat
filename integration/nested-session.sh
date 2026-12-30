@@ -155,14 +155,27 @@ echo \$\$ > "$BASE/shell.pid"
 exec "$SHELL_BIN" "\$@"
 WRAPPER
 chmod +x "$WRAPPER_BIN/foxycat-shell"
+# Isolated fake audio helper so nested smoke runs never touch host PipeWire.
+cat > "$WRAPPER_BIN/wpctl" <<'WPCTL'
+#!/bin/sh
+case "$1" in
+    get-volume) echo "Volume: 0.50" ;;
+esac
+WPCTL
+chmod +x "$WRAPPER_BIN/wpctl"
 mkdir -p "$BASE/demo"
 printf 'hello from nested FoxyCat session\n' > "$BASE/demo/notes.txt"
+
+# Point the shell's optional system-bus status workers at a private unused
+# socket so nested smoke runs never touch the host NetworkManager/BlueZ/logind.
+SYSTEM_BUS_ADDRESS="unix:path=$BASE/no-system-bus"
 
 # Intentionally inherit a non-FoxyCat desktop identity/session type to prove
 # the compositor exports the correct session environment for normal sessions.
 env -u DISPLAY \
     XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY="wayland-host" DISPLAY= \
     DBUS_SESSION_BUS_ADDRESS="$BUS_ADDRESS" \
+    DBUS_SYSTEM_BUS_ADDRESS="$SYSTEM_BUS_ADDRESS" \
     XDG_CONFIG_HOME="$CONFIG" XDG_STATE_HOME="$STATE" XDG_CACHE_HOME="$CACHE" \
     XDG_DATA_HOME="$DATA" XDG_DATA_DIRS="$STAGE/usr/share:/usr/share" \
     HOME="$HOME_DIR" LANG=C.UTF-8 XDG_CURRENT_DESKTOP=OtherDesktop \

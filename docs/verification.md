@@ -14,7 +14,7 @@ per-component lightweight targets.
 
 ## Environment
 
-- **Date:** 2026-12-29
+- **Date:** 2026-12-30
 - **Host:** CachyOS Linux x86_64, 4 logical CPUs, 7.8 GiB RAM
 - **Display stack:** KDE Plasma Wayland host, nested `foxycat-wm --winit`
   (Wayland or X11 host backend depending on the input-injection test)
@@ -84,6 +84,11 @@ per-component lightweight targets.
 A second run measured combined idle PSS of 100.71 MiB (wm 63.29 + shell
 37.42), within the same target; values vary with the generated background and
 shell surface state.
+
+A follow-up release nested run (2026-12-30) with the desktop icons, auto-hiding
+dock, panel status workers, and private mock services measured idle
+`foxycat-shell` PSS **27.10 MiB** and `foxycat-wm` **59.92 MiB** (combined
+**87.02 MiB**), still well within the Reference B budgets.
 
 ### App and portal measurements (nested, release)
 
@@ -167,6 +172,51 @@ Bugs found and fixed during this verification:
   pane cursor rectangle, render/clear preedit via the iced overlay, and commit
   IME text to the PTY (`FR-TERM-017`).
 
+
+### Dock, desktop icons, system status, and media controls (FR-SHELL-022..028)
+
+- **Unit/integration tests:** `cargo test` covers dock pinned-entry resolution
+  (built-ins + pinned desktop IDs + unknown skip), hidden bottom-left top-layer
+  layer-shell geometry without exclusive zone, reveal-slide/leave-grace/slide-
+  down transitions with stale tick rejection, fixed 40/48px icon geometry (no
+  hover magnification), focus-existing or launch entry activation, desktop
+  directory resolution (`user-dirs.dirs`/`$HOME/Desktop`), scanning/sorting/
+  hidden filtering/localized `.desktop` shortcuts/symlink handling, click
+  selection/double-click open and failure toast, 2-second polling refresh,
+  quick-panel single-overlay/open/close/switch/Escape/lock/launcher/menu rules,
+  Wi-Fi password redaction/clear and NetworkManager command dispatch,
+  Bluetooth device actions/prompt state/cancel/discovery stop on close, volume
+  slider/mute commands, and media control dispatch while locked.
+- **Private mock system-bus tests (`tests/status_dbus.rs`):**
+  NetworkManager mock verified device/AP query, dedupe-by-SSID strongest,
+  active/connected SSID and secured flags, enable toggle, scan, disconnect, and
+  open/WPA-PSK `AddAndActivateConnection` settings; BlueZ mock verified
+  ObjectManager snapshot/ordering, AgentManager1 registration/default request,
+  power discovery/pair/connect/disconnect commands, and Agent1
+  confirmation/passkey/PIN/display/cancel flows; logind mock verified
+  `GetSessionByPID` + `Session.SetBrightness("backlight", device, value)` with
+  ~5% steps/no-op at limits.
+- **Fake `wpctl` tests:** get-volume parsing, 5%± adjust, absolute slider set,
+  mute toggle, worker snapshots, and unavailable/error paths.
+- **Nested visual/interaction checks (private mock services + isolated
+  runtime/config/home, X11 winit + PNG capture):** confirmed the primary-output
+  desktop icon grid (crisp 96px bundled folder/shortcut icons, centered labels,
+  double-click marker launch via a `.desktop` shortcut), panel status buttons
+  (active Wi-Fi SSID summary, Bluetooth state, volume percentage/muted icon),
+  dock reveal-strip hover slide-up with fixed-size icon hover highlight and
+  slide-down hide, Wi-Fi quick panel (connected SSID and virtual AP list with
+  security/strength/active state; password prompt and scan/connect/disconnect
+  command dispatch covered by UI/mock tests), Bluetooth quick panel (power/
+  scan controls and connected/paired/available device list; command and agent
+  prompt flows covered by UI/mock tests), and volume quick panel (percentage,
+  0-100 slider, muted icon/text). CLI `--volume-up`/`--volume-mute` reached fake
+  `wpctl` (`5%+`, `toggle`) and `--brightness-down` reached mock logind
+  `SetBrightness` without touching the host display. Follow-up visual fixes
+  verified: redrew the malformed Bluetooth rune, added 96x96 bundled icons for
+  large dock/desktop renders, and centered desktop icon labels under their
+  icons. Panel/quick-panel corner overlays were also tightened to sit directly
+  below/above the panel without double panel-height spacing.
+
 ## Remaining manual release QA
 
 - **Reference Hardware B:** repeat session idle PSS (`foxycat-wm` +
@@ -175,8 +225,11 @@ Bugs found and fixed during this verification:
   (≤40 MiB), and high-load responsiveness benchmarks on the 2 GB machine.
 - **Real seat/VM:** udev/DRM/libseat/libinput startup, GPU renderer and
   pixman fallback, physical keyboard/pointer/touchpad, real greetd/PAM login
-  and lock-screen PAM success/prompt, logind power actions, and physical-seat
-  visual/interaction checks.
+  and lock-screen PAM success/prompt, logind power actions, physical-seat
+  visual/interaction checks, real Wi-Fi association/scanning through
+  NetworkManager, real Bluetooth adapter pairing/agent prompts, PipeWire
+  volume/mute through `wpctl`, and brightness media keys through logind on
+  physical backlight hardware.
 - **Physical seat integration:** external Wayland clipboard exchange, real
   IME framework (fcitx5/ibus) composition and candidate popup placement on a
   physical seat (nested protocol fixtures cover compositor + terminal IME
