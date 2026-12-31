@@ -53,7 +53,7 @@ This specification defines the `foxycat-common` repository: the shared Rust work
   - corner radii (`radius_small`, `radius_medium`, `radius_large`, `radius_pill`);
   - spacing scale (`space_xs`, `space_small`, `space_medium`, `space_large`, `space_xl`);
   - typography (UI and monospace font families, font size scale, font weight scale/line height);
-  - icon references (semantic icon tokens for at least the icons used by the greeter and shell: power, reboot, suspend, search, launcher, terminal, files, settings, network, volume, battery, lock, logout, close, minimize, maximize).
+  - icon references (semantic icon tokens for at least the icons used by the greeter and shell: power, reboot, suspend, search, launcher, terminal, files, settings, network, volume, battery, lock, logout, close, minimize, maximize, pin).
   Lengths and sizes are logical pixels (`f32`); icon tokens are semantic identifiers.
 - **FR-COMMON-005 (MUST)** — `foxycat-theme` MUST provide a built-in default theme that defines a valid value for every token; no token may be missing or uninitialized.
 - **FR-COMMON-006 (MUST)** — FoxyCat GUI components MUST consume a `Theme` value (directly or through `foxycat-ui` helpers) for colors, radii, spacing, typography, and icon references, and MUST NOT hardcode values that correspond to these tokens. GUI components MUST accept the theme as data (startup/state), not via a compile-time global, so a future theme system can swap themes without changing component APIs.
