@@ -384,6 +384,69 @@ this verification. Findings and fixes:
   the user remains pending. Spec PR `FoxyCat#41` was merged before
   implementation.
 
+- **Dock/tray/switcher/Unity live-session bug fixes (`FoxyCat#43`,
+  `foxycat-common#20`, `foxycat-wm#24`, `foxycat-shell#18`):** addressed live
+  desktop findings after the first dock menu release:
+  - Dock context menu X coordinate now includes the dock surface's centered
+    left margin (`dock_slot_center_in_output_x`), so menus anchor above the
+    clicked icon instead of near the screen's left edge; covered by UI state
+    test.
+  - Dock drag reorder applies to every displayed entry including running
+    applications and the rightmost slot, with a session runtime order mixed
+    with static entries; dragging running-only entries preserves persisted
+    `[dock] order`, while static relative-order changes persist atomically as
+    before; pin/unpin clears runtime order.
+  - Running-entry metadata resolves installed `NoDisplay=true` desktop entries
+    (still skipping `Hidden=true`) and matches `StartupWMClass` in addition to
+    desktop ID/stem, so Discord/Unity-style background apps show proper
+    localized names/icons in the dock and window switcher while remaining
+    excluded from launcher search; pinned hidden entries resolve to static dock
+    icons. Launcher search is limited to the visible catalog prefix.
+  - Tray right-click fallback: `StatusNotifierItem.ContextMenu(0,0)` errors
+    (Discord returns UnknownMethod "Not supported, please use `menu`") now
+    trigger asynchronous `com.canonical.dbusmenu` `AboutToShow`/`GetLayout`
+    parsing (`standard`/`separator`/`check`/`radio`/`nested`/`disabled`),
+    rendered as a themed keyboard-exclusive tray context menu overlay near the
+    panel with transparent scrim; selecting dispatches
+    `com.canonical.dbusmenu.Event(id, "clicked", variant 0, timestamp)`, and
+    Escape/outside/overlays/lock close it. Private-bus mock covers
+    UnknownMethod fallback, nested layout parsing and click dispatch; live
+    Discord layout was inspected via D-Bus (`Open Discord`, separator, credits,
+    separator, `Quit`).
+  - Alt+Tab window switcher (`FR-WM-027`/`FR-COMMON-026`/`FR-SHELL-034`):
+    compositor keeps a frozen MRU switcher session while Alt is held, cycles
+    all active-workspace toplevels (including minimized) both directions with
+    wrap, commits stable MRU on Alt release, cancels/restores original focus on
+    Escape, and broadcasts `window_switcher_updated`; shell renders a
+    non-interactive overlay-layer centered ARGB card with candidate app
+    icons/titles/workspace and selected highlight. Tests cover protocol
+    round-trip/broadcast, switcher index wrapping all candidates, shell overlay
+    reconciliation/hide paths, and nested release smoke.
+  - IME candidate popup overlap (`FR-WM-026`): input-method popups are now
+    positioned below the text-input cursor rectangle with a gap when fitting
+    the focused window/layer/output bounds, else above, horizontally clamped,
+    recomputed on cursor/popup commits, and the `text_input_rectangle` event is
+    sent relative to the popup surface (matching Sway behavior) so
+    fcitx5 candidates no longer cover the input field; pure placement unit test
+    covers below/above/clamp math.
+  - Unity Editor launch: project's Hub launch args had `-force-vulkan`; under
+    FoxyCat's current XWayland there is no DRI3 (`MESA: vulkan: No DRI3 support
+    detected - required for presentation`), so Unity exited with code 1 after
+    loading. Verified direct launch with `-force-glcore` creates the
+    `Unity-6000.7.1f1` toplevel and runs (software GLX llvmpipe); updated
+    `~/.config/unityhub/projectsInfo.json` cliArgs to `-force-glcore` (backup in
+    `/tmp/opencode/projectsInfo.json.bak`).
+  Verification: common `cargo fmt`/`clippy --all-targets -D warnings`/`test`
+  pass incl. switcher protocol/server tests; WM `cargo fmt`/`clippy`/`test`
+  (61 unit + packaging)/release pass; shell `cargo fmt`/`clippy`/`test` (77
+  unit + private-bus DBusMenu/CLI/status integration)/release pass;
+  `integration/nested-session.sh` release smoke PASS. New `/usr/bin/foxycat-shell`
+  and `/usr/bin/foxycat-wm` installed; live shell restarted (owns watcher,
+  ~2% idle CPU). WM fixes (Alt+Tab/IME) require next login to replace the
+  running compositor process; live visual confirmation of dock menu/tray
+  menu/dock reorder/window switcher/IME and Unity launch via Hub remains
+  pending.
+
 ## Remaining manual release QA
 
 - **Reference Hardware B:** repeat session idle PSS (`foxycat-wm` +
