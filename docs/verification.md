@@ -479,6 +479,15 @@ this verification. Findings and fixes:
   Vulkan launch verification require the next logout/login (same for the
   previously installed Alt+Tab/IME fixes).
 
+- **Terminal Left Shift switching keyboard mode:** Fcitx5's default global
+  `Hotkey/AltTriggerKeys=Shift_L` temporarily switched the active input method
+  to the keyboard layout on modifier-only Left Shift press/release. Cleared
+  `AltTriggerKeys` in `~/.config/fcitx5/config` atomically through the Fcitx5
+  D-Bus `GetConfig`/`SetConfig`/`Save` API and reloaded with
+  `fcitx5-remote -r`; the live controller reports `AltTriggerKeys=<''>` and
+  current input method `meltype`, and the persisted config contains
+  `[Hotkey] AltTriggerKeys=`. Applies immediately and across relogins.
+
 ## Remaining manual release QA
 
 - **Reference Hardware B:** repeat session idle PSS (`foxycat-wm` +
