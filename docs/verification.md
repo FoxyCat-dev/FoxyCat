@@ -488,6 +488,32 @@ this verification. Findings and fixes:
   current input method `meltype`, and the persisted config contains
   `[Hotkey] AltTriggerKeys=`. Applies immediately and across relogins.
 
+- **Dock running-window dot indicators (`FoxyCat#48`, `foxycat-shell#19`):**
+  made it clear which dock entries currently own open windows, GNOME-dock
+  style:
+  - Every built-in, pinned, and running dock entry now tracks the number of
+    matching WM toplevels across workspaces using the shared
+    `app_id`/desktop ID/stem/`StartupWMClass` rules and renders a centered row
+    of small theme-primary circular dots beneath its fixed 40 px icon — one
+    dot per open window, capped at four (so open pinned/built-in apps are
+    visibly distinct from closed favorites while focused entries keep their
+    secondary-blue tint).
+  - The dot row occupies a fixed-height indicator slot below the icon
+    (`column(icon, indicator)`) so icon geometry never scans/shifts/scales or
+    overlaps dots, and dock width/drag hit-test extents stay unchanged as
+    dot counts change; entries with no matching toplevel render no dots and
+    the running-only entry still disappears when its last window closes.
+  - Tests cover built-in/pinned/running open-window counts, case-insensitive
+    built-in matching, four-dot cap, live opened/closed transitions, pinned
+    hidden-app replacement, fixed dock width/icon extent, and rendering the
+    dock view with dots.
+  Verification: `foxycat-shell` `cargo fmt --all`, `cargo clippy --all-targets
+  -- -D warnings`, `cargo test` (78 unit + packaging/status/tray/WM IPC
+  integration tests), `cargo build --release`, and
+  `integration/nested-session.sh` release smoke PASS. New
+  `/usr/bin/foxycat-shell` installed and the live shell restarted. Live visual
+  confirmation of dot counts on the user's desktop remains pending.
+
 ## Remaining manual release QA
 
 - **Reference Hardware B:** repeat session idle PSS (`foxycat-wm` +
