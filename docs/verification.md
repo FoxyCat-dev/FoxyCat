@@ -358,6 +358,32 @@ this verification. Findings and fixes:
   build pass for shell and WM. The previous `foxycat-shell#14` backdrop-crop
   workaround is superseded by this real ARGB path.
 
+- **Dock ordering, pinning, and context-menu window list (`FR-SHELL-032/033`,
+  `FoxyCat#41`, `foxycat-common#19`, `foxycat-shell#17`):** `foxycat-common`
+  adds the bundled `pin` icon token/asset; `foxycat-shell` adds `[dock] order`
+  with canonical fallback/duplicate/unknown handling, drag-reorder for
+  built-in/pinned entries with threshold, target highlight, click-vs-drag, and
+  non-draggable running entries, launcher pin toggles, dock-common menu
+  Pin/Remove actions, atomic user-layer `shell.toml` `[dock] pinned`/`order`
+  persistence via `toml_edit` preserving unrelated keys/comments with rollback
+  on write failure, and a right-click dock context menu overlay with
+  transparent click-catching scrim, anchored rounded card above the dock,
+  per-window preview rows (title/workspace, focused-first, click to
+  `focus_toplevel`, bundled `close` icon to `close_toplevel`), Open for closed
+  static entries, live WM updates, empty state, close on Escape/scrim/other
+  overlays/lock/output-removal/target-disappearance, and dock visibility held
+  while open. Pixel window thumbnails remain deferred (out of scope per
+  SPEC-SHELL-001 non-goals). Verification: `cargo fmt --all`, `cargo clippy
+  --all-targets -- -D warnings`, `cargo test` (73 UI/unit + CLI/D-Bus
+  integration tests including new config ordering, drag/pin/dock-menu tests,
+  and persistence rollback), `cargo build --release`,
+  `integration/nested-session.sh` release smoke PASS. The new release
+  `/usr/bin/foxycat-shell` was installed and the live shell restarted; it owns
+  `org.kde.StatusNotifierWatcher`, reports all three tray items, and idles at
+  ~2% CPU. Live visual confirmation of drag reorder/pin/menu interactions by
+  the user remains pending. Spec PR `FoxyCat#41` was merged before
+  implementation.
+
 ## Remaining manual release QA
 
 - **Reference Hardware B:** repeat session idle PSS (`foxycat-wm` +
