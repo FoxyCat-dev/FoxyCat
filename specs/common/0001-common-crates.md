@@ -76,6 +76,7 @@ This specification defines the `foxycat-common` repository: the shared Rust work
 - **FR-COMMON-023 (MUST)** — During initial development, other FoxyCat repositories MUST consume the `foxycat-common` crates via pinned git revisions or tags (exact `rev` or `tag`) rather than floating branch references. Publishing to crates.io is deferred: no FoxyCat crate is published to crates.io until that decision is revisited.
 - **FR-COMMON-024 (MUST)** — `foxycat-ui` MUST expose a reusable `components` module of theme-aware iced widget builders for common FoxyCat UI patterns, covering at least: primary/secondary/toggle action buttons, icon+label menu/list rows, themed text inputs and labeled form fields with inline errors, borderless cards/dialog surface containers, tinted status banners, and section headings. Every builder MUST accept the `Theme` value as data and derive colors, radii, spacing, and typography from those tokens without compile-time globals; icon-bearing component APIs MUST accept image handles or theme icon tokens and MUST NOT use text glyphs as icons.
 - **FR-COMMON-025 (SHOULD)** — FoxyCat components SHOULD use `foxycat-ui::components` for these common patterns instead of duplicating local implementations, especially across `foxycat-dm` and `foxycat-shell`. Specialized app views (panel chrome, virtualized file canvas, terminal cell grid, screenshot overlays) MAY stay component-local while still using theme-aware style primitives.
+- **FR-COMMON-026 (MUST)** — The IPC v1 event catalog MUST include an additive `window_switcher_updated { active, selected_toplevel, toplevels }` event (keeping protocol version 1 per FR-COMMON-014), where `active` indicates whether an Alt+Tab switcher session is open, `selected_toplevel` is the optional selected toplevel ID, and `toplevels` is the ordered candidate list of `ToplevelInfo` values (active-workspace MRU order). `active = false` carries an empty list and clears the switcher overlay; the event MUST NOT mutate snapshot state, and existing clients MUST ignore it through unknown-event/field tolerance. The server handle MUST expose a broadcast method for this event.
 
 ### Non-functional requirements
 
@@ -114,6 +115,8 @@ Underlying integration crates (for example `iced_exwlshell`) are dependencies of
 ### IPC protocol v1
 
 Socket: `$XDG_RUNTIME_DIR/foxycat/wm.sock` (server: `foxycat-wm`; clients: `foxycat-shell`, later apps). Permissions and lifecycle follow FR-COMMON-008.
+
+Additive v1 events include `window_switcher_updated { active, selected_toplevel, toplevels }` (FR-COMMON-026) for shell window-switcher overlays; it is broadcast alongside existing focus/toplevel events without changing snapshot state or protocol version.
 
 Message examples:
 
@@ -205,6 +208,7 @@ The initial shared component inventory is intentionally focused on common FoxyCa
 | FR-COMMON-022 | Asset check: every FoxyCat UI icon token resolves to a bundled MIT-licensed icon asset; UI test renders all icon tokens with no system icon theme installed |
 | FR-COMMON-023 | CI/dependency audit of FoxyCat repositories confirms `foxycat-common` git dependencies are pinned to exact rev/tag and no crates.io publication exists while deferred |
 | FR-COMMON-024 | Component tests build every shared builder with the default and an alternate theme, verifying token-driven styles/radii/spacing and image-handle icon inputs; compile/tests cover tiny-skia-only and default renderer features |
+| FR-COMMON-026 | Codec round-trip/serde tests for `window_switcher_updated` active/selected/toplevels and inactive clearing, unknown-event compatibility, and server broadcast dispatch to attached clients |
 | FR-COMMON-025 | Review of `foxycat-dm`/`foxycat-shell` showing shared components used for common cards/buttons/fields/banners/rows/headings, with nested visual smoke tests |
 | NFR-COMMON-001 | License/dependency audit in CI; review of dependency footprint |
 | NFR-COMMON-002 | Benchmark on Reference Hardware B: snapshot size for the typical state and local request/response latency distribution |
