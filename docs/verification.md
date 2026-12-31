@@ -160,12 +160,41 @@ FileChooser dialog, Access dialog, session menu, settings-selected session
 menu, settings window (Shell/Input & Keybindings/About), logout confirmation,
 focused cancel confirmation, and lock screen.
 
+### HIG-aligned shell and WM UI pass
+
+- **Shell (`foxycat-shell#14`):** compact menu-bar-style panel height derived
+  from theme tokens (34px minimum), HIG desktop icon layout, grouped
+  session/power menu rows/separators with destructive confirmation styling,
+  HIG quick-panel/lock/notification styling, and embedded icons via the shared
+  bundled asset set. The floating rounded Dock, session menu, and quick panels
+  draw over opaque backdrop crops sampled from the desktop background behind
+  each layer-shell surface so the CPU tiny-skia/softbuffer XRGB8888 path shows
+  rounded corners without black transparent corners or square outer panels.
+  Nested X11/XTEST capture verified the rounded Dock reveal, rounded session
+  menu and Wi-Fi quick panel blending into the wallpaper, and desktop states.
+- **Settings window (`foxycat-shell#14`):** localized short title
+  `Settings`/`設定`, macOS-style sidebar (Shell / Input & Keybindings /
+  About), grouped scrollable cards with the Shell card shrink-to-content
+  height, segmented panel-position control, fixed footer Cancel/Save actions,
+  app name in About, and sidebar tab switching verified across all three
+  sections via nested screenshots.
+- **WM (`foxycat-wm#22`):** server-side decorations use leading macOS-HIG
+  traffic-light circular Close/Minimize/Maximize controls (error/warning/
+  success tokens with bundled symbolic glyphs), centered title with CJK
+  fallback, muted inactive controls that brighten on hover, and active state
+  propagated on focus changes. Nested visual checks confirmed active colored
+  traffic lights and the centered `設定` title on the settings window.
+- **Checks:** shell and WM both passed `cargo fmt --all -- --check`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo test`, and
+  `cargo build --release`; nested X11 visual checks used disposable
+  runtime/bus/config/home with no host session changes.
+
 ### xdg-decoration compatibility
 
 | Client | Requested/negotiated | Result |
 | --- | --- | --- |
 | Chrome (Wayland, temporary profile; fresh empty config with compiled `90_foxycat.gschema.override`) | `ClientSide` request honored → `ClientSide`; GSettings default `icon:minimize,maximize,close` | Single integrated Chrome frame with minimize/maximize/close (no FoxyCat titlebar/double titlebar). Chrome's CSD surface (1050×680 with 16/10 shadow margins and visible geometry 1018×638) now renders and hit-tests with the visible window rect aligned; clicking the painted close-button center closes Chrome. Explicit user dconf/GSettings values keep precedence via the schema override. |
-| iced/FoxyCat clients (terminal/files/portal/shell/settings) | `ServerSide` | FoxyCat theme-token titlebar with minimize/maximize/close renders; localized Japanese titles such as `FoxyCat の設定` render via per-glyph CJK fallback fonts (no tofu). |
+| iced/FoxyCat clients (terminal/files/portal/shell/settings) | `ServerSide` | FoxyCat theme-token titlebar with HIG leading traffic-light Close/Minimize/Maximize controls and centered title renders; localized Japanese titles such as `設定` render via per-glyph CJK fallback fonts (no tofu). |
 | XWayland clients | always `ServerSide` | FoxyCat titlebar renders. |
 
 Bugs found and fixed during this verification:
@@ -191,6 +220,11 @@ Bugs found and fixed during this verification:
   around the visible window with aligned hit-testing/close button, and
   advertise `zwp_virtual_keyboard_manager_v1` so real fcitx5 initializes
   native input-method-v2 and Japanese composition works.
+- `foxycat-shell#14`: replace transparent-rounded layer-shell roots (which
+  produced black corners on opaque XRGB8888 tiny-skia/softbuffer) with opaque
+  background-sampled backdrop crops under rounded Dock/popover panels, and
+  wrap the Shell settings card so it shrinks to content instead of stretching
+  to the scroll viewport.
 - `foxycat-terminal#6` / `FoxyCat#33`: request IME text input with the active
   pane cursor rectangle, render/clear preedit via the iced overlay, and commit
   IME text to the PTY (`FR-TERM-017`).
