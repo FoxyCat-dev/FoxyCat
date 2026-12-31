@@ -274,6 +274,90 @@ Bugs found and fixed during this verification:
   icons. Panel/quick-panel corner overlays were also tightened to sit directly
   below/above the panel without double panel-height spacing.
 
+### Real-seat live-session follow-up (2026-12-31)
+
+The PC is installed as a real FoxyCat login/desktop (`greetd` + `foxycat-dm`,
+default FoxyCat session, udev/DRM backend) and was used interactively during
+this verification. Findings and fixes:
+
+- **Session priorities (`ananicy-cpp`):** `greetd`'s `Launcher` rule assigned
+  nice 16 to the session and was inherited by every FoxyCat process. Changed
+  the greetd rule to `IN_DIFF` and added FoxyCat latency-sensitive/foreground
+  rules (`/etc/ananicy.d/00-default/DEs-and-WMs/{greetd,foxycat}.rules`).
+  Verified in the live session: `foxycat-wm` nice -12, `foxycat-shell` -6,
+  `foxycat-terminal`/`fcitx5`/`opencode` -4, `discord-phoenix` -3, and
+  `llama-server` SCHED_IDLE/low priority. These persist across relogins.
+- **KWallet / Discord keychain recovery:** PAM (`/etc/pam.d/greetd`) now
+  includes `pam_kwallet5.so` auth and `auto_start` session lines matching
+  Plasma Login Manager. The session helper bug was that
+  `pgrep -x ksecretd` matched the PAM helper `ksecretd --pam-login 9 10`, so
+  the no-arg Secret Service daemon was never started at login and Discord
+  reported the OS keychain unavailable. Fixed `/usr/local/bin/foxycat-session-services`
+  to run `/usr/lib/pam_kwallet_init` (when `PAM_KWALLET5_LOGIN` is present),
+  start `/usr/bin/ksecretd` only when the exact no-arg command is absent
+  (`pgrep -f -x '/usr/bin/ksecretd'`), and enabled a user systemd unit
+  (`~/.config/systemd/user/foxycat-secret-service.service`) so the Secret
+  Service daemon starts with the user manager. Verified in the live session:
+  `org.freedesktop.secrets` is owned by no-arg `ksecretd`, the Discord token is
+  present in KWallet, and Discord logged `signed in: READY` and registered its
+  SNI tray item. Next-relogin keychain startup remains to be re-checked on the
+  next login.
+- **Terminal responsiveness (`foxycat-terminal#7`):** the existing iced canvas
+  renderer emitted one canvas `fill_text` per style run per row; on the
+  tiny-skia CPU backend each canvas text primitive rebuilt a full-window clip
+  mask, and a ~1366×768 terminal redrawing on TUI updates consumed ~46–80% of
+  a core. Replaced it with a CPU row-tile RGBA renderer (cached by visual row
+  content, cached cosmic-text shaped runs and glyph rasters, merged
+  background/selection runs) drawn as cached iced image handles. Also fixed an
+  empty-workspace panic when the last pane/window exited before runtime
+  shutdown. Measurements with the release binary: idle 0.0% CPU (previously
+  ~1%), an 80×24 full-screen 50 fps update smoke test ~7% of one core (an
+  earlier whole-frame image prototype was ~18%; the original canvas path was
+  ~21% on a lower-rate wakeup flood), and natural child exit returns rc 0
+  without panic. `cargo fmt --all -- --check`, `cargo clippy --all-targets --
+  -D warnings`, `cargo test` (unit + CLI/packaging integration), and
+  `cargo build --release` pass; the new `/usr/bin/foxycat-terminal` is
+  installed.
+- **Shell redraw scoping:** PR `foxycat-common#18` re-exports
+  `iced_exwlshell::redraw::Scope` through `foxycat_ui::shell::RedrawScope`;
+  `foxycat-shell#16` now scopes redraws per surface (`RedrawIds` + message
+  mapping) and pins foxycat-common to the merged revision. Live idle shell CPU
+  is ~2%.
+- **Dock running apps (`FR-SHELL-029`, `foxycat-shell#16`):** `foxycat-shell` derives grouped,
+  deterministically ordered running-application entries from WM toplevels,
+  deduplicates them against built-in/pinned desktop IDs/stems, highlights the
+  focused app, focuses the focused-or-lowest toplevel on click, updates dock
+  width via `LayoutChange`, and removes entries on last-toplevel close. UI
+  state tests cover grouping/dedupe/focus/removal/layout action; live WM IPC
+  snapshot showed `com.discord.libdiscord`, `google-chrome`, and
+  `com.microsoft.VSCode` toplevels matching the installed catalog.
+- **Panel system tray (`FR-SHELL-030`, `foxycat-shell#16`):** implemented and verified by a
+  private-bus integration test (`tests/tray_dbus.rs`) covering watcher
+  properties, host/object registration, IconPixmap network-order ARGB32
+  decoding, icon selection, command dispatch (Activate/SecondaryActivate/
+  ContextMenu/Scroll), property refresh, owner-exit cleanup, and watcher name
+  conflict. In the live session the new shell owns
+  `org.kde.StatusNotifierWatcher`; registered items include Discord
+  (`org.kde.StatusNotifierItem-37279-1`, 24×24 IconPixmap), Unity Hub
+  (`org.kde.StatusNotifierItem-81122-1`), and Fcitx (`:1.163`, IconName
+  `input-keyboard-symbolic`). `RegisteredStatusNotifierItems` reports all
+  three items and Discord remains signed in.
+- **ARGB rounded corners (`FR-SHELL-031` + `foxycat-shell#16` + `foxycat-wm#23`):**
+  `foxycat-shell` vendors softbuffer 0.4.8 with the Wayland `wl_shm` buffer
+  format changed from hardcoded `Xrgb8888` to `Argb8888` (same MIT/Apache-2.0
+  license lineage; note in `vendor/softbuffer/FOXYCAT_PATCH.md`), removes all
+  opaque backdrop crops, and relies on real alpha for rounded dock/quick-panel/
+  session-menu corners and the launcher scrim. `foxycat-wm` advertises and
+  renders ARGB8888 shm formats (Gles/pixman, and now winit nested backend too)
+  and honors xdg-shell maximize/unmaximize/minimize requests with work-area
+  drag clamping (Chrome maximize confirmed fixed by the user). Shell tests
+  cover dock running entries, tray rendering/redraw scoping, and ARGB pixmap
+  decoding; `integration/nested-session.sh` passes with the new release
+  binaries; the live session was restarted shell runtime verified claiming
+  the watcher and keeping ~2% idle CPU. `cargo fmt`/`clippy`/`test`/release
+  build pass for shell and WM. The previous `foxycat-shell#14` backdrop-crop
+  workaround is superseded by this real ARGB path.
+
 ## Remaining manual release QA
 
 - **Reference Hardware B:** repeat session idle PSS (`foxycat-wm` +
