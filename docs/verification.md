@@ -447,6 +447,38 @@ this verification. Findings and fixes:
   menu/dock reorder/window switcher/IME and Unity launch via Hub remains
   pending.
 
+- **XWayland DRI3 / linux-dmabuf support (`FoxyCat#45`, `foxycat-wm#25`):**
+  addressed X11 client presentation lacking DRI3, which prevented Unity from
+  using Vulkan (`MESA: vulkan: No DRI3 support detected - required for
+  presentation`):
+  - New `FR-WM-028` requires `zwp_linux_dmabuf_v1` v4+ default feedback naming
+    a render-capable DRM main device with renderer-supported formats/modifiers,
+    backend renderer dmabuf import preserving node association, and safe v3/no
+    dmabuf/XWayland SHM fallback.
+  - `foxycat-wm` now owns `DmabufState`/`DmabufHandler` with a type-erased
+    renderer dmabuf importer (`Rc<dyn DmabufImporter>`); the udev backend
+    creates a v5 dmabuf global with `DmabufFeedbackBuilder` using the primary
+    DRM node dev_t + GL/pixman renderer formats (GL imports dmabufs into the
+    cached EGL image and preserves the DRM node; pixman imports linear mapped
+    buffers), and the nested winit backend derives a DRM render node from the
+    EGL device when available, falling back to a v3 global (or disabling dmabuf
+    when no formats are reported). Failed imports reject the buffer cleanly via
+    `ImportNotifier::failed` without crashing.
+  - XWayland can now initialize Glamor through EGL/GBM on the render node and
+    expose DRI3 and Present to X11 clients, enabling GPU-backed Vulkan/OpenGL
+    presentation (Unity `-force-vulkan`).
+  - `~/.config/unityhub/projectsInfo.json` was restored to `-force-vulkan`
+    (backup of the earlier `-force-glcore` workaround remains at
+    `/tmp/opencode/projectsInfo.json.bak`).
+  Verification: `foxycat-wm` `cargo fmt --all`, `cargo clippy --all-targets --
+  -D warnings`, `cargo test` (62 unit incl. dmabuf feedback build test + 1
+  packaging), `cargo build --release`, and `integration/nested-session.sh`
+  release smoke PASS (X11 smoke client maps via safe v3/SHM fallback under the
+  software nested host). New `/usr/bin/foxycat-wm` installed; the running live
+  WM process is still the pre-DRI3 binary, so live DRI3/Present and Unity
+  Vulkan launch verification require the next logout/login (same for the
+  previously installed Alt+Tab/IME fixes).
+
 ## Remaining manual release QA
 
 - **Reference Hardware B:** repeat session idle PSS (`foxycat-wm` +
@@ -464,7 +496,9 @@ this verification. Findings and fixes:
   IME framework (fcitx5/ibus) composition and candidate popup placement on a
   physical seat (nested protocol fixtures plus a real nested fcitx5-mozc →
   foxycat-terminal run cover compositor/terminal IME behavior; revisit the
-  exwlshellev content-purpose caveat above on dependency updates), and
+  exwlshellev content-purpose caveat above on dependency updates), XWayland
+  Glamor/DRI3/Present live verification after relogin (e.g. `xdpyinfo -ext
+  DRI3`/Unity `-force-vulkan` renderer uses Vulkan on the Intel GPU), and
   external Wayland drag-and-drop with real applications.
 - **Fresh-session schema compile integration:** distribution packages/install
   hooks must run `glib-compile-schemas` after installing
