@@ -55,9 +55,16 @@ per-component lightweight targets.
 - **Nested integration smoke tests:** `integration/nested-greeter.py` and
   `integration/nested-session.sh` (release profile, private runtime/bus).
 - **xdg-decoration:** launched Chrome with a temporary profile inside the
-  nested compositor and checked the negotiation log and captured frame;
-  checked an iced/FoxyCat client (`foxycat-terminal`) still negotiates
-  server-side decorations.
+  nested compositor and checked the negotiation log, captured frame, CSD
+  geometry alignment, and XTEST click on the painted close button; checked an
+  iced/FoxyCat client (`foxycat-terminal`) still negotiates server-side
+  decorations; verified a localized Japanese server-side titlebar renders via
+  CJK fallback fonts.
+- **Real Wayland IME:** ran a disposable nested session (X11 winit window +
+  XTEST keyboard/pointer) with isolated `GSETTINGS_SCHEMA_DIR`, real fcitx5
+  configured with `mozc`, and release `foxycat-terminal`; verified native
+  input-method-v2 initialization, keyboard switching, candidate popup
+  rendering, and UTF-8 commit into the terminal PTY.
 
 ## Results
 
@@ -117,6 +124,16 @@ dock, panel status workers, and private mock services measured idle
   120,80,2,24), popup repositioning after cursor update to 220,150,2,24,
   deactivate/re-enable popup dismissal/recreation, and normal client `KEY:`
   delivery restored after input-method disconnect.
+- **Real fcitx5-mozc nested check (`FR-WM-026`, `FR-TERM-017`):** after
+  advertising `zwp_virtual_keyboard_manager_v1`, real fcitx5 logged
+  `Using Wayland native input method protocol: 1` (previously `0`, which
+  prevented input-method-v2 init because fcitx5 also requires the virtual
+  keyboard manager). With `foxycat-terminal` focused, Ctrl+Space switched
+  `keyboard-jp` → `mozc`; typing `nihongo` rendered the Mozc candidate popup
+  (`日本語`, `日本語と英語`, ...); Space + Enter committed `日本語`
+  (`e6 97 a5 e6 9c ac e8 aa 9e 0a`) into a `cat > file` PTY. This validates a
+  real IME against the compositor and terminal in the nested session; physical
+  seat composition/popup placement remains manual release QA.
 - **Terminal (`FR-TERM-017`):** nested release `foxycat-terminal` with a mock
   input method enabled Wayland text input (`Purpose::Terminal` requested via
   the iced UI API), displayed composing preedit `にほ` in the iced preedit
@@ -147,8 +164,8 @@ focused cancel confirmation, and lock screen.
 
 | Client | Requested/negotiated | Result |
 | --- | --- | --- |
-| Chrome (Wayland, temporary profile; fresh empty config with compiled `90_foxycat.gschema.override`) | `ClientSide` request honored → `ClientSide`; GSettings default `icon:minimize,maximize,close` | Single integrated Chrome frame with minimize/maximize/close (no FoxyCat titlebar/double titlebar). Explicit user dconf/GSettings values keep precedence via the schema override. |
-| iced/FoxyCat clients (terminal/files/portal/shell/settings) | `ServerSide` | FoxyCat theme-token titlebar with minimize/maximize/close renders as before. |
+| Chrome (Wayland, temporary profile; fresh empty config with compiled `90_foxycat.gschema.override`) | `ClientSide` request honored → `ClientSide`; GSettings default `icon:minimize,maximize,close` | Single integrated Chrome frame with minimize/maximize/close (no FoxyCat titlebar/double titlebar). Chrome's CSD surface (1050×680 with 16/10 shadow margins and visible geometry 1018×638) now renders and hit-tests with the visible window rect aligned; clicking the painted close-button center closes Chrome. Explicit user dconf/GSettings values keep precedence via the schema override. |
+| iced/FoxyCat clients (terminal/files/portal/shell/settings) | `ServerSide` | FoxyCat theme-token titlebar with minimize/maximize/close renders; localized Japanese titles such as `FoxyCat の設定` render via per-glyph CJK fallback fonts (no tofu). |
 | XWayland clients | always `ServerSide` | FoxyCat titlebar renders. |
 
 Bugs found and fixed during this verification:
@@ -168,6 +185,12 @@ Bugs found and fixed during this verification:
   `zwp_input_method_manager_v2` support with focus-following text input,
   input-method keyboard grabs, and input-method popup tracking/reposition/
   dismissal (`FR-WM-026`).
+- `foxycat-wm#20` / `FoxyCat#37`: add per-glyph CJK fallback fonts for
+  server-side titlebars (fixes Japanese tofu), respect CSD `xdg_surface`
+  geometry offsets and full surface bounds so Chrome shadow margins render
+  around the visible window with aligned hit-testing/close button, and
+  advertise `zwp_virtual_keyboard_manager_v1` so real fcitx5 initializes
+  native input-method-v2 and Japanese composition works.
 - `foxycat-terminal#6` / `FoxyCat#33`: request IME text input with the active
   pane cursor rectangle, render/clear preedit via the iced overlay, and commit
   IME text to the PTY (`FR-TERM-017`).
@@ -232,9 +255,10 @@ Bugs found and fixed during this verification:
   physical backlight hardware.
 - **Physical seat integration:** external Wayland clipboard exchange, real
   IME framework (fcitx5/ibus) composition and candidate popup placement on a
-  physical seat (nested protocol fixtures cover compositor + terminal IME
-  behavior; revisit the exwlshellev content-purpose caveat above on dependency
-  updates), and external Wayland drag-and-drop with real applications.
+  physical seat (nested protocol fixtures plus a real nested fcitx5-mozc →
+  foxycat-terminal run cover compositor/terminal IME behavior; revisit the
+  exwlshellev content-purpose caveat above on dependency updates), and
+  external Wayland drag-and-drop with real applications.
 - **Fresh-session schema compile integration:** distribution packages/install
   hooks must run `glib-compile-schemas` after installing
   `90_foxycat.gschema.override` (`FR-SHELL-021`); manual tarball installs must

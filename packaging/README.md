@@ -139,5 +139,6 @@ installs only data/config files and is used by their packaging tests.
   additionally cover NetworkManager/BlueZ/logind private mock system-bus
   integration, fake-`wpctl` audio commands, and nested visual/interaction
   checks for the dock, desktop icons, panel status buttons, and quick panels. Real-seat checks for PAM,
-  DRM/udev, physical input, IME, clipboard, and external Wayland clients
+  DRM/udev, physical input, physical-seat IME popups, clipboard, and external
+  Wayland clients
   remain manual release QA on hardware.
